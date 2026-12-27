@@ -157,7 +157,7 @@ if git show origin/main:openapi.json >"${TMP_DIR}/openapi-base.json" 2>/dev/null
 fi
 
 # APP-SQL-001. It uses the last release tag, so commit a new migration before you rely on it.
-MIGRATION='bash "${CURRENT_TREE}/scripts/migration-check.sh"'
+MIGRATION="bash '${ROOT}/scripts/migration-check.sh'"
 bash scripts/migration-check.sh setup
 UPGRADE_COMMAND="${MIGRATION} upgrade" DOWNGRADE_COMMAND="${MIGRATION} downgrade" \
 	SEED_COMMAND="${MIGRATION} seed" COUNTS_COMMAND="${MIGRATION} counts" \
