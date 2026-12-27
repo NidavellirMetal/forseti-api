@@ -34,7 +34,7 @@ uv run python "${TMP_DIR}/hypothesis_profile_check.py" ci tests 2>&1 | sed -n '1
 uv run ruff format --check src tests
 uv run ruff check src tests
 uv run ruff check scripts/export-openapi.py
-uv run mypy . --exclude '(\.devops|\.venv|migrations|docs|\.github)' --strict --any-exprs-report "${TMP_DIR}/any"
+uv run mypy . --exclude '(\.devops|\.venv)' --strict --any-exprs-report "${TMP_DIR}/any"
 MYPY_ANY_DIR="${TMP_DIR}/any" uv run python - <<'PY'
 import os
 import sys

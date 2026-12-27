@@ -22,6 +22,7 @@ from tests.conftest import (
     build_test_settings,
     mint_jwt,
 )
+from tests.support import json_of
 
 
 def _client(clean_db: Engine, jwks: MutableJwksHandler, web_root: Path) -> TestClient:
@@ -83,7 +84,7 @@ def test_pending_report_alongside_accepted_report(
     )
     assert pend_resp.status_code == 202
     with make_session_factory(clean_db)() as db:
-        pend_detail = get_report_detail(db, pend_resp.json()["report_id"])
+        pend_detail = get_report_detail(db, int(json_of(pend_resp)["report_id"]))
         assert pend_detail is not None and pend_detail.guardrails_version_tag is None
         reports_all = list_repo_reports(db, "pirlruc/empty-repo")
         assert reports_all is not None and len(reports_all) == 2

@@ -21,6 +21,7 @@ from tests.conftest import (
     build_test_settings,
     seed_admin_and_login,
 )
+from tests.support import json_of
 
 
 def test_password_hashing_and_short_password_rejection() -> None:
@@ -46,7 +47,7 @@ def test_login_me_and_csrf_protected_logout(
     )
     assert client.get("/api/v1/auth/me").status_code == 401
     csrf = seed_admin_and_login(client, clean_db)
-    assert client.get("/api/v1/auth/me").json()["username"] == "admin"
+    assert json_of(client.get("/api/v1/auth/me"))["username"] == "admin"
     assert client.post("/api/v1/auth/logout").status_code == 403
     assert client.post("/api/v1/auth/logout", headers={"x-csrf-token": "wrong"}).status_code == 403
     assert client.post("/api/v1/auth/logout", headers={"x-csrf-token": csrf}).status_code == 204
@@ -82,7 +83,7 @@ def test_login_lockout_and_disabled_account(
         )
         assert resp.status_code == 401
     fifth = client.post("/api/v1/auth/login", json={"username": "alice", "password": "bad-5"})
-    assert fifth.status_code == 429 and fifth.json()["code"] == "locked"
+    assert fifth.status_code == 429 and json_of(fifth)["code"] == "locked"
 
     clock[0] += timedelta(minutes=2)
     assert (
@@ -94,4 +95,4 @@ def test_login_lockout_and_disabled_account(
     disabled = client.post(
         "/api/v1/auth/login", json={"username": "bob", "password": "bob-password-1234"}
     )
-    assert disabled.status_code == 403 and disabled.json()["code"] == "disabled"
+    assert disabled.status_code == 403 and json_of(disabled)["code"] == "disabled"

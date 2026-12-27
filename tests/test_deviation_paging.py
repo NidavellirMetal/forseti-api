@@ -11,7 +11,7 @@ from sqlalchemy import Engine
 
 from forseti.jsonutil import loads_object
 from tests.conftest import OidcKeyPair, make_mock_client, seed_admin_and_login
-from tests.support import make_deviation, make_payload, post_report
+from tests.support import json_of, make_deviation, make_payload, post_report
 
 _OFFSETS = (40, 10, 25, 10, 40, 3, 25, 10)
 
@@ -70,8 +70,8 @@ def test_paging_visits_every_row_once(paged_client: TestClient, sort: str, limit
 
 def test_cursor_is_bound_to_its_sort(paged_client: TestClient) -> None:
     """A cursor from one sort order is rejected by another."""
-    first = paged_client.get("/api/v1/deviations", params={"limit": "1"}).json()
+    first = json_of(paged_client.get("/api/v1/deviations", params={"limit": "1"}))
     resp = paged_client.get(
         "/api/v1/deviations", params={"sort": "review_asc", "cursor": str(first["next_cursor"])}
     )
-    assert resp.status_code == 422 and resp.json()["code"] == "invalid_cursor"
+    assert resp.status_code == 422 and json_of(resp)["code"] == "invalid_cursor"

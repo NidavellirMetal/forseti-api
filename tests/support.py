@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -15,6 +16,131 @@ from forseti.app import create_app
 from forseti.jsonutil import loads_object
 from forseti.oidc.verifier import OidcClaims
 from tests.conftest import MutableJwksHandler, OidcKeyPair, build_test_settings, mint_jwt
+
+
+class JsonView:
+    """Typed view of a decoded JSON document, for assertions on nested values."""
+
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def __getitem__(self, key: str | int) -> JsonView:
+        """Return the member of an object or the item of a list.
+
+        Args:
+            key: Member name or list index.
+
+        Returns:
+            View of the nested value.
+
+        Raises:
+            TypeError: When the document has another shape at this place.
+        """
+        if isinstance(self.value, dict) and isinstance(key, str):
+            return JsonView(self.value[key])
+        if isinstance(self.value, list) and isinstance(key, int):
+            return JsonView(self.value[key])
+        raise TypeError(f"cannot read {key!r} from {type(self.value).__name__}")
+
+    def __iter__(self) -> Iterator[JsonView]:
+        """Walk the items of a list.
+
+        Yields:
+            View of each item.
+
+        Raises:
+            TypeError: When the document is not a list.
+        """
+        if not isinstance(self.value, list):
+            raise TypeError("not a JSON list")
+        for item in self.value:
+            yield JsonView(item)
+
+    def __len__(self) -> int:
+        """Return the number of items or members.
+
+        Returns:
+            Length of the list or object.
+
+        Raises:
+            TypeError: When the document is a scalar.
+        """
+        if not isinstance(self.value, (list, dict)):
+            raise TypeError("a JSON scalar has no length")
+        return len(self.value)
+
+    def __contains__(self, item: object) -> bool:
+        """Report whether a list has an item, an object a member, or a text a part.
+
+        Args:
+            item: Searched value.
+
+        Returns:
+            True when it is present.
+        """
+        if isinstance(self.value, str):
+            return isinstance(item, str) and item in self.value
+        return isinstance(self.value, (list, dict)) and item in self.value
+
+    def __eq__(self, other: object) -> bool:
+        """Compare the document with a plain value or another view.
+
+        Args:
+            other: Expected value.
+
+        Returns:
+            True when both are equal.
+        """
+        return self.value == (other.value if isinstance(other, JsonView) else other)
+
+    def __hash__(self) -> int:
+        """Hash a scalar, so that views fit in sets.
+
+        Returns:
+            Hash of the wrapped value.
+        """
+        return hash(self.value)
+
+    def __int__(self) -> int:
+        """Return a wrapped integer.
+
+        Returns:
+            The number.
+
+        Raises:
+            TypeError: When the value is not an integer.
+        """
+        if not isinstance(self.value, int):
+            raise TypeError(f"{type(self.value).__name__} is not an integer")
+        return self.value
+
+    def __str__(self) -> str:
+        """Return the wrapped value as text.
+
+        Returns:
+            Text of the value.
+        """
+        return str(self.value)
+
+    def __repr__(self) -> str:
+        """Show the wrapped value in assertion messages.
+
+        Returns:
+            Representation of the value.
+        """
+        return repr(self.value)
+
+
+def json_of(response: httpx2.Response) -> JsonView:
+    """Decode a response body without losing type checks.
+
+    Args:
+        response: HTTP response.
+
+    Returns:
+        View of the JSON body.
+    """
+    return JsonView(loads_object(response.content))
 
 
 def make_claims(**overrides: str) -> OidcClaims:

@@ -29,6 +29,7 @@ from tests.conftest import (
     mint_jwt,
     seed_admin_and_login,
 )
+from tests.support import json_of
 
 
 def _client(clean_db: Engine, jwks: MutableJwksHandler, web_root: Path) -> TestClient:
@@ -66,15 +67,15 @@ def test_search_total_filtered_facets_and_ilike_escape(
 
     wildcard = client.get("/api/v1/guardrails", params={"q": "%"})
     assert wildcard.status_code == 200
-    assert wildcard.json()["total"] == 0
+    assert json_of(wildcard)["total"] == 0
 
     all_res = client.get("/api/v1/guardrails")
     assert all_res.status_code == 200
-    assert all_res.json()["total"] >= 1
+    assert int(json_of(all_res)["total"]) >= 1
 
     facets = client.get("/api/v1/guardrails/facets", params={"pack": "python"})
     assert facets.status_code == 200
-    assert [b["value"] for b in facets.json()["languages"]] == ["python"]
+    assert [b["value"] for b in json_of(facets)["languages"]] == ["python"]
 
 
 def _post_report(
@@ -102,7 +103,7 @@ def _post_report(
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         content=payload,
     )
-    return int(resp.status_code), int(resp.json()["report_id"])
+    return int(resp.status_code), int(json_of(resp)["report_id"])
 
 
 def test_canonical_idempotency_dynamic_findings_and_cross_repo_diff(
@@ -146,12 +147,12 @@ def test_canonical_idempotency_dynamic_findings_and_cross_repo_diff(
         content=json.dumps(sample_report_payload).encode("utf-8"),
     )
     assert r3.status_code == 201
-    rep_b = r3.json()["report_id"]
+    rep_b = json_of(r3)["report_id"]
 
     assert client.get(f"/api/v1/reports/{rep_b}/diff", params={"against": rep_a}).status_code == 404
 
     with make_session_factory(clean_db)() as db:
-        assert get_report_diff(db, target_id=rep_b, against_id=rep_a) is None
+        assert get_report_diff(db, target_id=int(rep_b), against_id=int(rep_a)) is None
         page = query_current_deviations(
             db,
             DeviationFilter(

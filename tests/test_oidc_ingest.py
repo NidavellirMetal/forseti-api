@@ -19,6 +19,7 @@ from tests.conftest import (
     mint_jwt,
     seed_admin_and_login,
 )
+from tests.support import json_of
 
 
 def _client(clean_db: Engine, jwks: MutableJwksHandler, web_root: Path) -> TestClient:
@@ -60,7 +61,7 @@ def test_ingest_accepted_idempotent_and_conflict(
         },
     )
     assert first.status_code == 201
-    assert first.json()["findings_summary"] == {"review_due_30d": 1}
+    assert json_of(first)["findings_summary"] == {"review_due_30d": 1}
 
     repeat = client.post(
         "/api/v1/reports",
@@ -70,7 +71,7 @@ def test_ingest_accepted_idempotent_and_conflict(
             "Content-Type": "application/json",
         },
     )
-    assert repeat.status_code == 200 and repeat.json()["report_id"] == first.json()["report_id"]
+    assert repeat.status_code == 200 and json_of(repeat)["report_id"] == json_of(first)["report_id"]
 
     mutated = {**sample_report_payload, "deviations_file_sha256": "c" * 64}
     conflict = client.post(
@@ -78,7 +79,7 @@ def test_ingest_accepted_idempotent_and_conflict(
         json=mutated,
         headers={"Authorization": f"Bearer {mint_jwt(primary_keypair)}"},
     )
-    assert conflict.status_code == 409 and conflict.json()["code"] == "immutable_tag_conflict"
+    assert conflict.status_code == 409 and json_of(conflict)["code"] == "immutable_tag_conflict"
 
 
 def test_ingest_tracks_repository_rename_by_github_id(
@@ -120,7 +121,7 @@ def test_ingest_tracks_repository_rename_by_github_id(
     )
 
     seed_admin_and_login(client, clean_db)
-    repos = client.get("/api/v1/repos").json()
+    repos = json_of(client.get("/api/v1/repos"))
     assert len(repos) == 1 and repos[0]["full_name"] == "pirlruc/renamed-repo"
 
 
@@ -138,8 +139,8 @@ def test_ingest_pending_version_promoted_on_index_import(
         json=sample_report_payload,
         headers={"Authorization": f"Bearer {mint_jwt(primary_keypair)}"},
     )
-    assert resp.status_code == 202 and resp.json()["status"] == "pending_version"
-    report_id = resp.json()["report_id"]
+    assert resp.status_code == 202 and json_of(resp)["status"] == "pending_version"
+    report_id = json_of(resp)["report_id"]
 
     csrf = seed_admin_and_login(client, clean_db)
     upload = client.post(
@@ -147,5 +148,5 @@ def test_ingest_pending_version_promoted_on_index_import(
         files={"file": ("catalog.json", synthetic_index_bytes, "application/json")},
         headers={"x-csrf-token": csrf},
     )
-    assert upload.status_code == 201 and upload.json()["resolved_reports"] == 1
-    assert client.get(f"/api/v1/reports/{report_id}").json()["status"] == "accepted"
+    assert upload.status_code == 201 and json_of(upload)["resolved_reports"] == 1
+    assert json_of(client.get(f"/api/v1/reports/{report_id}"))["status"] == "accepted"

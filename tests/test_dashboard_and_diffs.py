@@ -17,6 +17,7 @@ from tests.conftest import (
     seed_admin_and_login,
     upload_synthetic_index,
 )
+from tests.support import json_of
 
 
 def _seed_versions_and_reports(
@@ -102,7 +103,7 @@ def _seed_versions_and_reports(
     r1 = client.post("/api/v1/reports", json=rep1, headers={"Authorization": f"Bearer {t1}"})
     r2 = client.post("/api/v1/reports", json=rep2, headers={"Authorization": f"Bearer {t2}"})
     assert r1.status_code == 201 and r2.status_code == 201
-    return int(r1.json()["report_id"]), int(r2.json()["report_id"])
+    return int(json_of(r1)["report_id"]), int(json_of(r2)["report_id"])
 
 
 def test_guardrail_detail_and_repo_diff(
@@ -117,15 +118,15 @@ def test_guardrail_detail_and_repo_diff(
         client, clean_db, primary_keypair, synthetic_index_bytes
     )
 
-    detail = client.get("/api/v1/guardrails/PY-TEST-002").json()
+    detail = json_of(client.get("/api/v1/guardrails/PY-TEST-002"))
     assert len(detail["thresholds"]) == 1 and len(detail["history"]) == 2
     assert detail["current_deviations"][0]["repo_full_name"] == "pirlruc/sample-repo"
 
-    repo = client.get("/api/v1/repos/pirlruc/sample-repo").json()
+    repo = json_of(client.get("/api/v1/repos/pirlruc/sample-repo"))
     assert repo["latest_tag"] == "v1.1.0"
-    assert len(client.get("/api/v1/repos/pirlruc/sample-repo/reports").json()) == 2
+    assert len(json_of(client.get("/api/v1/repos/pirlruc/sample-repo/reports"))) == 2
 
-    diff = client.get(f"/api/v1/reports/{r2_id}/diff", params={"against": r1_id}).json()
+    diff = json_of(client.get(f"/api/v1/reports/{r2_id}/diff", params={"against": r1_id}))
     assert [d["gid"] for d in diff["added"]] == ["UNK-001"]
     assert [d["gid"] for d in diff["removed"]] == ["SYN-DEP-001"]
     assert [c["gid"] for c in diff["changed"]] == ["PY-TEST-002"]
@@ -141,9 +142,11 @@ def test_deviations_dashboard_filters_and_cursor(
     client = make_mock_client(clean_db, web_root, primary_keypair)
     _seed_versions_and_reports(client, clean_db, primary_keypair, synthetic_index_bytes)
 
-    unk = client.get("/api/v1/deviations", params={"finding": "unknown_id"}).json()
+    unk = json_of(client.get("/api/v1/deviations", params={"finding": "unknown_id"}))
     assert [d["gid"] for d in unk["items"]] == ["UNK-001"]
-    p1 = client.get("/api/v1/deviations", params={"limit": 1}).json()
-    p2 = client.get("/api/v1/deviations", params={"limit": 1, "cursor": p1["next_cursor"]}).json()
+    p1 = json_of(client.get("/api/v1/deviations", params={"limit": 1}))
+    p2 = json_of(
+        client.get("/api/v1/deviations", params={"limit": 1, "cursor": str(p1["next_cursor"])})
+    )
     assert len(p1["items"]) == 1 and len(p2["items"]) == 1
     assert client.get("/api/v1/deviations", params={"cursor": "bad"}).status_code == 422
