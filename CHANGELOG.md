@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- CI upgrades a database with rows of the last release, and replays the new migrations down and up.
+- This repository reports its own guardrail deviations on a tag.
+
+### Changed
+
+- `commondevops` is pinned to `v6.33.0`, `containerdevops` to `6.27.0`, and `pydevops` to `4.1.0`. The quality job no longer has `actions: write`, and it fails on dead code and on undeclared dependencies.
+- `docs/guardrails` and `.github/scaffold` are `1.23.0`.
+- The release has a CycloneDX and an SPDX SBOM of the source, named `sbom-cdx.json` and `sbom-spdx.json`. They replace `forseti-sbom.cdx.json`.
+
 ### Fixed
 
 - The scheduled Scorecard and token-audit workflows start. GitHub rejected them, because the caller did not match the reusable workflow. The local checks now compare every caller with its pinned workflow.

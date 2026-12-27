@@ -15,6 +15,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from hypothesis import settings as hypothesis_settings
 from jwt.algorithms import RSAAlgorithm
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
@@ -24,6 +25,9 @@ from forseti.auth.service import create_user
 from forseti.db import create_db_engine, make_session_factory, run_migrations
 from forseti.jsonutil import loads_object
 from forseti.settings import DEFAULT_OIDC_ISSUER, Settings
+
+# PY-TEST-004: CI and the local parity script run the same examples on every run.
+hypothesis_settings.register_profile("ci", derandomize=True, deadline=None)
 
 
 def _dict_val(obj: object, key: str) -> object:

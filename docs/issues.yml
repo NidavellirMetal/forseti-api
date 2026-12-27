@@ -1,7 +1,7 @@
 # Authored backlog for pirlruc/forseti-api.
 #
-# Schema: https://github.com/pirlruc/github-scaffold/blob/1.20.0/docs/issues-schema.md
-# Methodology: https://github.com/pirlruc/methodologies/tree/1.17.0/github-issue-adr
+# Schema: https://github.com/pirlruc/github-scaffold/blob/1.23.0/docs/issues-schema.md
+# Methodology: https://github.com/pirlruc/methodologies/tree/1.19.0/github-issue-adr
 
 milestones:
   - name: Phase 1 — Foundation
@@ -274,3 +274,194 @@ milestones:
             guardrail_refs:
               - CI-008
               - CI-034
+
+      - id: FRS-OPS-001
+        status: done
+        title: Test the migrations with data and run the contract check from its pin
+        decision: >-
+          In the context of an API with a database and a published contract,
+          facing migrations that are tested on an empty database and a copied
+          diff script, we decided to call the shared migration and contract
+          workflows, to achieve an upgrade that is proved with rows, accepting
+          a database service in CI.
+        overview:
+          problem: >-
+            No workflow upgraded a database with rows from the last release,
+            and scripts/openapi-diff.sh was a copy of a shared script.
+          goal: The shared workflows run in CI, and the copy is gone.
+        acceptance_criteria:
+          - common-migration upgrades a database with rows from the last release, and replays the new migrations
+          - common-openapi-diff is pinned at v6.24.0 or later and compares with a base that exists
+          - scripts/openapi-diff.sh is removed, and the local parity script uses the pinned one
+        guardrail_refs:
+          - APP-SQL-001
+          - CI-008
+          - CI-034
+          - CI-035
+        tasks:
+          - id: FRS-OPS-001-T1
+            status: done
+            title: Add the migration job, move the pin, and delete the copy
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - scripts/check-ci-local.sh
+                - scripts/migration-check.sh
+                - tests/fixtures/migration-seed.sql
+                - tests/fixtures/migration-counts.sql
+            verification:
+              - bash scripts/check-ci-local.sh
+              - A migration that drops a row fails in a trial run
+            guardrail_refs:
+              - APP-SQL-001
+              - CI-008
+              - CI-034
+
+      - id: PYDEVOPS-001
+        title: Pin pydevops 4.1.0 and use its new gates
+        decision: >-
+          In the context of the CI and release workflows, facing pins on older
+          pydevops releases, we decided to re-pin every pydevops call to 4.1.0,
+          to achieve one tagged pin with the stricter coverage and mutation
+          gates, accepting fixes in this repository where a stricter gate turns
+          red.
+        overview:
+          problem: >-
+            ci.yml pinned pydevops 3.11.4. Later releases make python-quality
+            stricter and no longer need actions write.
+          goal: >-
+            Every pydevops call pins the 4.1.0 commit, the quality job is green,
+            and each new gate runs or has a recorded reason why it does not.
+        acceptance_criteria:
+          - Every pydevops uses pins c062711dfefb96233b34f7ed4cd115f080213a96 with the comment 4.1.0
+          - The quality job is green, and no gate is lowered or suppressed (CI-067)
+          - No pydevops caller job grants actions write (CI-025)
+        guardrail_refs:
+          - CI-025
+          - CI-058
+          - CI-067
+          - PY-TEST-002
+          - PY-TEST-005
+        tasks:
+          - id: PYDEVOPS-001-T1
+            status: done
+            title: Re-pin the pydevops calls to 4.1.0
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+            verification:
+              - Every pydevops ref in .github/workflows is the 4.1.0 commit
+              - The quality job is green on the pull request
+            guardrail_refs:
+              - CI-025
+              - CI-058
+          - id: PYDEVOPS-001-T2
+            title: Turn on the new gates that apply
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - .github/workflows/mutation.yml
+                - pyproject.toml
+                - tests/conftest.py
+            verification:
+              - vulture_deptry_gate is on, and hypothesis_profile is ci
+              - python-mutation.yml runs each month
+            guardrail_refs:
+              - PY-QUAL-003
+              - PY-TEST-004
+              - PY-TEST-005
+
+      - id: FRS-API-004
+        title: Roles, bounded downloads, LAN-safe login, and correct reports (v0.4.0)
+        decision: >-
+          In the context of a tracker that will accept reports from the
+          internet, facing one flat account type, unbounded downloads, a
+          lockout that a stranger can cause, and reports that never resolve, we
+          decided to add an admin and a viewer role, to bound and allowlist
+          every download, to count failed logins per address, and to retire
+          names that moved to another repository, to achieve a service that is
+          safe to expose on one route, accepting that a proxy must be listed in
+          FORSETI_TRUSTED_PROXIES before its headers count.
+        overview:
+          problem: >-
+            Every account can import a catalog. The release fetch has no size
+            limit and holds a database session. Failed logins from the internet
+            lock the local admin out. A report without a guardrails commit
+            stays pending, and a reused repository name appears twice.
+          goal: >-
+            Ship v0.4.0 with each defect fixed behind a regression test, the
+            proprietary licence, and support for a private web release.
+        acceptance_criteria:
+          - Each fix has a test that fails before the change
+          - An upgrade from v0.3.1 keeps the existing admin, and a viewer gets 403 on both import routes
+          - Failed logins from one address do not lock out another address
+          - A tunnel request reaches only the ingest and the health route
+          - No build token is in an image layer or in the image history
+          - The OpenAPI diff has no breaking change
+        guardrail_refs:
+          - APP-HTTP-001
+          - APP-SQL-001
+          - CI-008
+          - PY-CONC-003
+          - PY-TEST-002
+          - REL-VER-003
+          - SQL-MIG-001
+        tasks:
+          - id: FRS-API-004-T1
+            status: done
+            title: Move to guardrails 1.23.0, scaffold 1.23.0, and the current ops workflows
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - .github/workflows/release.yml
+                - .github/workflows/guardrails-report.yml
+                - scripts/check-ci-local.sh
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - CI-008
+              - CI-034
+              - REL-PUB-007
+              - REL-VER-003
+          - id: FRS-API-004-T2
+            title: Add roles, bounded downloads, per-address login limits, and proxy trust
+            instructions:
+              files:
+                - src/forseti/auth/
+                - src/forseti/guardrails/fetcher.py
+                - src/forseti/oidc/jwks.py
+                - src/forseti/settings.py
+                - migrations/versions/
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-001
+              - PY-CONC-003
+              - SQL-MIG-001
+          - id: FRS-API-004-T3
+            title: Correct pending reports, reused names, version order, and paging
+            instructions:
+              files:
+                - src/forseti/reports/
+                - src/forseti/guardrails/
+                - migrations/versions/
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-001
+              - APP-SQL-001
+              - PY-TEST-002
+          - id: FRS-API-004-T4
+            title: Support a private web release and set the proprietary licence
+            instructions:
+              files:
+                - Dockerfile
+                - LICENSE
+                - NOTICE
+                - README.md
+                - pyproject.toml
+            verification:
+              - An image that was built with a token does not contain it
+            guardrail_refs:
+              - DOCKER-BUILD-005
+              - SC-LIC-001

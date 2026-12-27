@@ -6,9 +6,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
 
 # Pinned CI toolchain images (CI-001 / DOCKER-BUILD-001)
-CI_LINT_IMAGE="ghcr.io/pirlruc/ci-lint@sha256:5968a067a5637d00e4752f5c76c5bb0da26efc8cf5b2fb867eee1d0a335df54f"
+CI_LINT_IMAGE="ghcr.io/pirlruc/ci-lint@sha256:2794301842c92ac6c63b75bdae7ca4f833f4cc4d20ca28b23664bf0414af38b3"
 CI_CONTAINER_IMAGE="ghcr.io/pirlruc/ci-container@sha256:cca0c1de7060dc4c15c47c734a0263b77bf3ac440aa41d86618d66fca8e44b3b"
-CI_SUPPLY_CHAIN_IMAGE="ghcr.io/pirlruc/ci-supply-chain@sha256:48bdef07dabec0849b97d1c282832b9102ab197384f037c7dab1a43ec91b6be9"
+CI_SUPPLY_CHAIN_IMAGE="ghcr.io/pirlruc/ci-supply-chain@sha256:9fd6f9e490cd81c60a4e8f71d31467f461ae3b075bda9c19f5eb05212e72fe47"
 DOCKLE_IMAGE="docker.io/goodwithtech/dockle:v0.4.15@sha256:eade932f793742de0aa8755406c7677cd7696f8675b6180926f7eeffa7abe6b9"
 
 docker run --rm -v "${ROOT}:/work" -w /work "${CI_LINT_IMAGE}" sh -eu -c '

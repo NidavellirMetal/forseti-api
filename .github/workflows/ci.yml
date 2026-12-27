@@ -21,10 +21,10 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
-      actions: write
+      actions: read
       packages: read
       pull-requests: write
-    uses: pirlruc/pydevops/.github/workflows/python-quality.yml@7fa606a1fea58cd82dd221a0befe37925bac22a5 # 3.11.4
+    uses: pirlruc/pydevops/.github/workflows/python-quality.yml@c062711dfefb96233b34f7ed4cd115f080213a96 # 4.1.0
     with:
       strictness_level: High
       docstring_format: Google
@@ -32,12 +32,14 @@ jobs:
       docker_compose_file: docker-compose.dast.yml
       dast_target_url: http://localhost:8000
       typecheck_strict: true
+      vulture_deptry_gate: true
+      hypothesis_profile: ci
       uv_workspace: false
       installable_app: true
       working_directory: .
       python_version: "3.13"
       devops_repository: pirlruc/pydevops
-      devops_ref: 7fa606a1fea58cd82dd221a0befe37925bac22a5
+      devops_ref: c062711dfefb96233b34f7ed4cd115f080213a96
       app_install_command: uv sync --frozen --all-groups
       test_compose_file: docker-compose.test.yml
       test_compose_services: postgres
@@ -45,68 +47,83 @@ jobs:
   openapi-diff:
     permissions:
       contents: read
-    uses: pirlruc/commondevops/.github/workflows/common-openapi-diff.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-openapi-diff.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       spec: openapi.json
       blocking: true
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+
+  # APP-SQL-001: rows of the last release survive the new migrations, up, down, and up.
+  migration:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-migration.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      setup_command: bash scripts/migration-check.sh setup
+      upgrade_command: bash "${CURRENT_TREE}/scripts/migration-check.sh" upgrade
+      downgrade_command: bash "${CURRENT_TREE}/scripts/migration-check.sh" downgrade
+      seed_command: bash "${CURRENT_TREE}/scripts/migration-check.sh" seed
+      counts_command: bash "${CURRENT_TREE}/scripts/migration-check.sh" counts
+      revision_command: bash "${CURRENT_TREE}/scripts/migration-check.sh" revision
 
   container-lint:
     permissions:
       contents: read
       packages: read
-    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@0932e93c135aff3a2fc90c358cd45a8cdbc13f4a # 6.17.1
+    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       dockerfile: Dockerfile
       run_infra_lint: false
       run_secrets_scan: false
       blocking: true
-      scripts_ref: 0932e93c135aff3a2fc90c358cd45a8cdbc13f4a
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
   container-iac:
     permissions:
       contents: read
       actions: read
       security-events: write
-    uses: pirlruc/containerdevops/.github/workflows/container-iac.yml@0932e93c135aff3a2fc90c358cd45a8cdbc13f4a # 6.17.1
+    uses: pirlruc/containerdevops/.github/workflows/container-iac.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
-      compose_files: compose.yaml docker-compose.test.yml docker-compose.dast.yml
+      compose_files: compose.yaml compose.smoke.yaml docker-compose.test.yml docker-compose.dast.yml
       blocking: true
-      scripts_ref: 0932e93c135aff3a2fc90c358cd45a8cdbc13f4a
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
   container-build:
     permissions:
       contents: read
       packages: write
-    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@0932e93c135aff3a2fc90c358cd45a8cdbc13f4a # 6.17.1
+    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       dockerfile: Dockerfile
       image_name: forseti:local
       structure_test_config: container-structure-test.yaml
       size_class: application
+      dockle_ignore: DKL-LI-0002
+      dockle_accept_files: settings.py
       push_handoff: false
       scan_local: true
       blocking: true
-      scripts_ref: 0932e93c135aff3a2fc90c358cd45a8cdbc13f4a
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
   compose-smoke:
     permissions:
       contents: read
-    uses: pirlruc/containerdevops/.github/workflows/container-compose-smoke.yml@0932e93c135aff3a2fc90c358cd45a8cdbc13f4a # 6.17.1
+    uses: pirlruc/containerdevops/.github/workflows/container-compose-smoke.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       compose_files: compose.yaml compose.smoke.yaml
       project_name: forseti-smoke
       blocking: true
-      scripts_ref: 0932e93c135aff3a2fc90c358cd45a8cdbc13f4a
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
   docs:
     permissions:
       contents: read
-    uses: pirlruc/commondevops/.github/workflows/common-doc-verify.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-doc-verify.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       blocking: true
       shell_scripts: scripts/*.sh
-      ruff_paths: scripts/export-openapi.py
+      ruff_paths: scripts/export-openapi.py scripts/lint-doc-links.py scripts/validate-yaml.py
       yaml_files: >-
         .syft.yaml
         compose.yaml
@@ -119,32 +136,34 @@ jobs:
         docs/issues-sync-targets.yml
         .github/dependabot.yml
         .github/workflows/ci.yml
+        .github/workflows/guardrails-report.yml
         .github/workflows/release.yml
         .github/workflows/scorecard.yml
         .github/workflows/token-audit.yml
       run_link_lint: true
+      pinned_link_lint: true
       run_hygiene: true
       hygiene_owners: pirlruc,NjordLabs,NidavellirMetal
       hygiene_allowed_repos: pirlruc/forseti-api,pirlruc/forseti-web,pirlruc/forseti-report-action,pirlruc/guardrails,pirlruc/github-scaffold,pirlruc/methodologies,pirlruc/*devops
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
 
   pins:
     permissions:
       contents: read
-    uses: pirlruc/commondevops/.github/workflows/common-pins-verify.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-pins-verify.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       pin_script: scripts/check-submodule-pins.sh
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
 
   secrets-sast:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     permissions:
       contents: read
       packages: read
-    uses: pirlruc/commondevops/.github/workflows/common-secrets-sast.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-secrets-sast.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       blocking: true
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
 
   supply-chain:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
@@ -153,17 +172,18 @@ jobs:
       contents: read
       packages: read
       security-events: write
-    uses: pirlruc/commondevops/.github/workflows/common-supply-chain.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-supply-chain.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       blocking: true
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
 
   suppressions:
     permissions:
       contents: read
-    uses: pirlruc/commondevops/.github/workflows/common-suppression-diff.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-suppression-diff.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      pinned_script: true
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
       blocking: true
 
   scaffold-verify:
@@ -171,10 +191,10 @@ jobs:
     permissions:
       contents: read
       issues: read
-    uses: pirlruc/commondevops/.github/workflows/common-scaffold-verify.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-scaffold-verify.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       blocking: true
-      scripts_ref: b42163fe5b4b922f545fb1811d0397ac1d70af08
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
     secrets:
       packs_token: ${{ secrets.GUARDRAILS_READ_TOKEN }}
 
@@ -183,7 +203,7 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    uses: pirlruc/commondevops/.github/workflows/common-codeql.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-codeql.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       languages: python,actions
 
@@ -191,13 +211,14 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: pirlruc/commondevops/.github/workflows/common-dependency-review.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-dependency-review.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
 
   required:
     if: always()
     needs:
       - python-quality
       - openapi-diff
+      - migration
       - container-lint
       - container-iac
       - container-build
@@ -211,6 +232,6 @@ jobs:
       - codeql
       - dependency-review
     permissions: {}
-    uses: pirlruc/commondevops/.github/workflows/common-required-jobs.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-required-jobs.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       results: ${{ toJSON(needs) }}
