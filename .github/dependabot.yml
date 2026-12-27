@@ -46,3 +46,14 @@ updates:
       security-updates:
         applies-to: security-updates
         patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: all-dependencies
+    cooldown:
+      default-days: 7
+    groups:
+      security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
