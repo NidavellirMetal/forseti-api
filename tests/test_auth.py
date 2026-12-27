@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, update
@@ -42,7 +42,7 @@ def test_login_me_and_csrf_protected_logout(
     cfg = build_test_settings(web_root)
     jwks = MutableJwksHandler([primary_keypair.jwk])
     client = TestClient(
-        create_app(cfg, engine=clean_db, jwks_transport=httpx.MockTransport(jwks.handle))
+        create_app(cfg, engine=clean_db, jwks_transport=httpx2.MockTransport(jwks.handle))
     )
     assert client.get("/api/v1/auth/me").status_code == 401
     csrf = seed_admin_and_login(client, clean_db)
@@ -66,7 +66,7 @@ def test_login_lockout_and_disabled_account(
         create_app(
             cfg,
             engine=clean_db,
-            jwks_transport=httpx.MockTransport(jwks.handle),
+            jwks_transport=httpx2.MockTransport(jwks.handle),
             now_fn=lambda: clock[0],
         )
     )

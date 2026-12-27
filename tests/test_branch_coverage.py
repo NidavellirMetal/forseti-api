@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -143,22 +143,22 @@ def test_importer_fetcher_schemas_and_cursors(
     with pytest.raises(ValueError, match="invalid_cursor"):
         decode_deviation_cursor("eyJpZCI6ICJub3QtaW50In0=", "id_asc")
 
-    def bad_shape(_req: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"unexpected": True})
+    def bad_shape(_req: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"unexpected": True})
 
-    def missing_asset(_req: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"assets": []})
+    def missing_asset(_req: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"assets": []})
 
     settings = build_test_settings(tmp_path, guardrails_token="ghp_test")
     factory = make_session_factory(clean_db)
     with factory() as db:
         with pytest.raises(ImportErrorDetail, match="Unexpected"):
             fetch_and_import_release(
-                db, tag="1.0.0", settings=settings, transport=httpx.MockTransport(bad_shape)
+                db, tag="1.0.0", settings=settings, transport=httpx2.MockTransport(bad_shape)
             )
         with pytest.raises(ImportErrorDetail):
             fetch_and_import_release(
-                db, tag="1.0.0", settings=settings, transport=httpx.MockTransport(missing_asset)
+                db, tag="1.0.0", settings=settings, transport=httpx2.MockTransport(missing_asset)
             )
         with pytest.raises(ImportErrorDetail):
             import_index_bytes(db, b"{not-json")
@@ -179,8 +179,8 @@ def test_oidc_verifier_edges_and_static_health(
     settings = build_test_settings(tmp_path)
     cache = JwksCache(
         settings.oidc_jwks_url,
-        transport=httpx.MockTransport(
-            lambda _r: httpx.Response(200, json={"keys": [primary_keypair.jwk]})
+        transport=httpx2.MockTransport(
+            lambda _r: httpx2.Response(200, json={"keys": [primary_keypair.jwk]})
         ),
     )
     with pytest.raises(OidcError):

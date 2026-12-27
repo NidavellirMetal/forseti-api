@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -108,7 +108,7 @@ def test_catalog_facets_packs_and_deprecated(
         create_app(
             build_test_settings(web_root),
             engine=clean_db,
-            jwks_transport=httpx.MockTransport(jwks.handle),
+            jwks_transport=httpx2.MockTransport(jwks.handle),
         )
     )
     hdrs = {"x-csrf-token": seed_admin_and_login(client, clean_db)}
@@ -143,11 +143,11 @@ def test_admin_fetch_release_verification_and_errors(
     checksum_state = [f"{good_sha}  {_ASSET_JSON}\n"]
     status_state = [200]
 
-    def _github_handler(request: httpx.Request) -> httpx.Response:
+    def _github_handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/releases/tags/1.21.0"):
             if status_state[0] != 200:
-                return httpx.Response(status_state[0])
-            return httpx.Response(
+                return httpx2.Response(status_state[0])
+            return httpx2.Response(
                 200,
                 json={
                     "assets": [
@@ -157,18 +157,18 @@ def test_admin_fetch_release_verification_and_errors(
                 },
             )
         if request.url.path.endswith("/assets/1"):
-            return httpx.Response(200, content=index)
+            return httpx2.Response(200, content=index)
         if request.url.path.endswith("/assets/2"):
-            return httpx.Response(200, content=checksum_state[0].encode("utf-8"))
-        return httpx.Response(404)
+            return httpx2.Response(200, content=checksum_state[0].encode("utf-8"))
+        return httpx2.Response(404)
 
     jwks = MutableJwksHandler([primary_keypair.jwk])
     cfg = build_test_settings(web_root, guardrails_token="ghp_test_read_token")
     app = create_app(
         cfg,
         engine=clean_db,
-        jwks_transport=httpx.MockTransport(jwks.handle),
-        github_transport=httpx.MockTransport(_github_handler),
+        jwks_transport=httpx2.MockTransport(jwks.handle),
+        github_transport=httpx2.MockTransport(_github_handler),
     )
     client = TestClient(app)
     hdrs = {"x-csrf-token": seed_admin_and_login(client, clean_db)}

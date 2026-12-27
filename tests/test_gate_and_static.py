@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 
@@ -45,7 +45,7 @@ def test_tunnel_gate_blocks_private_routes(
     cfg = build_test_settings(web_root)
     jwks = MutableJwksHandler([primary_keypair.jwk])
     client = TestClient(
-        create_app(cfg, engine=clean_db, jwks_transport=httpx.MockTransport(jwks.handle))
+        create_app(cfg, engine=clean_db, jwks_transport=httpx2.MockTransport(jwks.handle))
     )
     for header_name in ("Cf-Connecting-Ip", "CF-Ray", "CDN-Loop"):
         hdrs = {header_name: "203.0.113.10"}
@@ -62,7 +62,7 @@ def test_health_and_readyz_endpoints(
     cfg = build_test_settings(web_root)
     jwks = MutableJwksHandler([primary_keypair.jwk])
     client = TestClient(
-        create_app(cfg, engine=clean_db, jwks_transport=httpx.MockTransport(jwks.handle))
+        create_app(cfg, engine=clean_db, jwks_transport=httpx2.MockTransport(jwks.handle))
     )
     health = client.get("/api/v1/healthz")
     assert health.status_code == 200 and loads_object(health.content) == {"status": "ok"}
@@ -73,7 +73,7 @@ def test_health_and_readyz_endpoints(
     bad_engine = create_engine("postgresql+psycopg://forseti:bad@127.0.0.1:1/forseti")
     try:
         bad_client = TestClient(
-            create_app(cfg, engine=bad_engine, jwks_transport=httpx.MockTransport(jwks.handle))
+            create_app(cfg, engine=bad_engine, jwks_transport=httpx2.MockTransport(jwks.handle))
         )
         resp = bad_client.get("/api/v1/readyz")
         body = loads_object(resp.content)
@@ -91,7 +91,7 @@ def test_spa_static_serving_and_api_404(
     cfg = build_test_settings(web_root)
     jwks = MutableJwksHandler([primary_keypair.jwk])
     client = TestClient(
-        create_app(cfg, engine=clean_db, jwks_transport=httpx.MockTransport(jwks.handle))
+        create_app(cfg, engine=clean_db, jwks_transport=httpx2.MockTransport(jwks.handle))
     )
     assert "Forseti" in client.get("/").text
     assert "Forseti" in client.get("/guardrails/PY-TEST-002").text

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -25,18 +25,18 @@ from tests.conftest import MutableJwksHandler, OidcKeyPair, build_test_settings,
 def test_jwks_error_responses() -> None:
     """Verify JWKS cache raises JwksError on HTTP failure, non-object, missing keys, or bad key."""
     responses = (
-        (httpx.Response(500), "jwks_fetch_failed"),
-        (httpx.Response(200, json=["bad"]), "jwks_invalid_payload"),
-        (httpx.Response(200, json={"other": 1}), "jwks_missing_keys"),
+        (httpx2.Response(500), "jwks_fetch_failed"),
+        (httpx2.Response(200, json=["bad"]), "jwks_invalid_payload"),
+        (httpx2.Response(200, json={"other": 1}), "jwks_missing_keys"),
         (
-            httpx.Response(200, json={"keys": ["skip", {"kid": ""}, {"kid": "b", "kty": "X"}]}),
+            httpx2.Response(200, json={"keys": ["skip", {"kid": ""}, {"kid": "b", "kty": "X"}]}),
             "jwks_no_usable_keys",
         ),
     )
     for resp, expected in responses:
         cache = JwksCache(
             "https://jwks.invalid",
-            transport=httpx.MockTransport(lambda _r, out=resp: out),
+            transport=httpx2.MockTransport(lambda _r, out=resp: out),
         )
         with pytest.raises(JwksError, match=expected):
             cache.get_signing_key("b")
@@ -77,7 +77,7 @@ def test_misc_helpers_sessions_and_missing_web_root(
         create_app(
             build_test_settings(tmp_path / "absent"),
             engine=clean_db,
-            jwks_transport=httpx.MockTransport(MutableJwksHandler([primary_keypair.jwk]).handle),
+            jwks_transport=httpx2.MockTransport(MutableJwksHandler([primary_keypair.jwk]).handle),
         )
     )
     assert client.get("/").status_code == 404

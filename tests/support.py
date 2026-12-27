@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -123,7 +123,7 @@ def make_client(engine: Engine, web_root: Path, **overrides: object) -> TestClie
     app = create_app(
         build_test_settings(web_root, **overrides),
         engine=engine,
-        jwks_transport=httpx.MockTransport(jwks.handle),
+        jwks_transport=httpx2.MockTransport(jwks.handle),
     )
     return TestClient(app, raise_server_exceptions=False)
 
@@ -133,7 +133,7 @@ def post_report(
     keypair: OidcKeyPair,
     payload: dict[str, object],
     **claims: object,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Post a report signed with the test keypair.
 
     Args:
@@ -145,7 +145,7 @@ def post_report(
     Returns:
         HTTP response.
     """
-    resp: httpx.Response = client.post(
+    resp: httpx2.Response = client.post(
         "/api/v1/reports",
         content=json.dumps(payload),
         headers={"Authorization": f"Bearer {mint_jwt(keypair, overrides=claims)}"},

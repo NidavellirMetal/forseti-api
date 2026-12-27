@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import Engine
 
@@ -29,7 +29,7 @@ def test_route_refuses_anonymous_calls(
 ) -> None:
     """Without a session or bearer token the answer is 401."""
     url = path.format(gid="PY-TEST-002", owner="o", name="n", report_id=1)
-    resp: httpx.Response = make_client(clean_db, web_root).request(
+    resp: httpx2.Response = make_client(clean_db, web_root).request(
         method, url, params=_QUERY.get(path), json=_BODY.get(path)
     )
     assert resp.status_code == 401

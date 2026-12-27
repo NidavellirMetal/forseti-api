@@ -6,7 +6,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import Engine
 
@@ -30,7 +30,7 @@ def _cache(handler: MutableJwksHandler, clock: list[float], cooldown: float = 60
         "https://jwks.invalid",
         refresh_cooldown_seconds=cooldown,
         monotonic=lambda: clock[0],
-        transport=httpx.MockTransport(handler.handle),
+        transport=httpx2.MockTransport(handler.handle),
     )
 
 
@@ -76,11 +76,11 @@ def test_parallel_misses_share_one_fetch(primary_keypair: OidcKeyPair) -> None:
     handler = MutableJwksHandler([primary_keypair.jwk])
     all_started = threading.Barrier(callers + 1)
 
-    def _held_open(request: httpx.Request) -> httpx.Response:
+    def _held_open(request: httpx2.Request) -> httpx2.Response:
         all_started.wait(timeout=10)
         return handler.handle(request)
 
-    cache = JwksCache("https://jwks.invalid", transport=httpx.MockTransport(_held_open))
+    cache = JwksCache("https://jwks.invalid", transport=httpx2.MockTransport(_held_open))
 
     def _call(_index: int) -> str | None:
         arrival = threading.Thread(target=all_started.wait, kwargs={"timeout": 10})

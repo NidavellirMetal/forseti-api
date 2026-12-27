@@ -22,10 +22,15 @@ for name in check-compose-gates.sh read-thresholds.sh docker.profile.thresholds.
 	curl -fsSL --retry 3 -o "${TMP_DIR}/containerdevops/scripts/${name}" \
 		"https://raw.githubusercontent.com/pirlruc/containerdevops/${CONTAINERDEVOPS_REF}/scripts/${name}"
 done
+PYDEVOPS_REF="$(sed -n 's/.*python-quality\.yml@\([0-9a-f]\{40\}\).*/\1/p' .github/workflows/ci.yml)"
+curl -fsSL --retry 3 -o "${TMP_DIR}/hypothesis_profile_check.py" \
+	"https://raw.githubusercontent.com/pirlruc/pydevops/${PYDEVOPS_REF}/scripts/hypothesis_profile_check.py"
 
 uv sync --frozen --all-groups
 docker compose -f docker-compose.test.yml up -d --wait
 
+# The CI gate reads only the first line of output, so a warning on import fails it too.
+uv run python "${TMP_DIR}/hypothesis_profile_check.py" ci tests 2>&1 | sed -n '1{p;/^ok:/!q1}'
 uv run ruff format --check src tests
 uv run ruff check src tests
 uv run ruff check scripts/export-openapi.py

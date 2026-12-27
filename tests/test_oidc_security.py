@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import jwt
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -44,7 +44,7 @@ def _client(
     """
     cfg = build_test_settings(web_root, ip_rate_limit=ip_limit, repo_rate_limit=repo_limit)
     return TestClient(
-        create_app(cfg, engine=clean_db, jwks_transport=httpx.MockTransport(jwks.handle))
+        create_app(cfg, engine=clean_db, jwks_transport=httpx2.MockTransport(jwks.handle))
     )
 
 

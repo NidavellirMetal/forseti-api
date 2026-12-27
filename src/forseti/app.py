@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
-import httpx
+import httpx2
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
@@ -31,7 +31,7 @@ from forseti.static import mount_spa
 def _make_jwks_cache(
     cfg: Settings,
     monotonic_fn: Callable[[], float],
-    jwks_transport: httpx.BaseTransport | None,
+    jwks_transport: httpx2.BaseTransport | None,
     jwks_refresh_cooldown: float | None,
 ) -> JwksCache:
     """Construct the JwksCache with environment-appropriate refresh cooldown.
@@ -39,7 +39,7 @@ def _make_jwks_cache(
     Args:
         cfg: Runtime settings.
         monotonic_fn: Injectable monotonic clock.
-        jwks_transport: Optional httpx transport override.
+        jwks_transport: Optional httpx2 transport override.
         jwks_refresh_cooldown: Optional cooldown override in seconds.
 
     Returns:
@@ -62,8 +62,8 @@ def create_app(
     settings: Settings | None = None,
     *,
     engine: Engine | None = None,
-    jwks_transport: httpx.BaseTransport | None = None,
-    github_transport: httpx.BaseTransport | None = None,
+    jwks_transport: httpx2.BaseTransport | None = None,
+    github_transport: httpx2.BaseTransport | None = None,
     now_fn: Callable[[], datetime] = utc_now,
     monotonic_fn: Callable[[], float] = time.monotonic,
     jwks_refresh_cooldown: float | None = None,
@@ -73,8 +73,8 @@ def create_app(
     Args:
         settings: Optional Settings override (defaults to FORSETI_* env).
         engine: Optional pre-created SQLAlchemy Engine.
-        jwks_transport: Optional httpx transport for offline JWKS testing.
-        github_transport: Optional httpx transport for offline GitHub release tests.
+        jwks_transport: Optional httpx2 transport for offline JWKS testing.
+        github_transport: Optional httpx2 transport for offline GitHub release tests.
         now_fn: Injectable UTC clock for deterministic tests.
         monotonic_fn: Injectable monotonic clock for rate-limit and JWKS TTL tests.
         jwks_refresh_cooldown: Optional override for unknown-kid refresh cooldown seconds.

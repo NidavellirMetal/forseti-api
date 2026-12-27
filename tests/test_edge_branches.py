@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -35,7 +35,7 @@ def _client(clean_db: Engine, keypair: OidcKeyPair, web_root: Path) -> TestClien
         create_app(
             build_test_settings(web_root),
             engine=clean_db,
-            jwks_transport=httpx.MockTransport(jwks.handle),
+            jwks_transport=httpx2.MockTransport(jwks.handle),
         )
     )
 
