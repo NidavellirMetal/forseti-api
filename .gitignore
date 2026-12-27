@@ -28,4 +28,5 @@ htmlcov/
 web/
 *.log
 .migration-tools/
+.oasdiff/
 mutants/

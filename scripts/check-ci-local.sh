@@ -16,12 +16,19 @@ for name in openapi-diff.sh fetch-verified.sh migration_roundtrip.py; do
 	curl -fsSL --retry 3 -o "${TMP_DIR}/commondevops/scripts/${name}" \
 		"https://raw.githubusercontent.com/pirlruc/commondevops/${COMMONDEVOPS_REF}/scripts/${name}"
 done
+CONTAINERDEVOPS_REF="$(sed -n 's/.*container-iac\.yml@\([0-9a-f]\{40\}\).*/\1/p' .github/workflows/ci.yml)"
+mkdir -p "${TMP_DIR}/containerdevops/scripts"
+for name in check-compose-gates.sh read-thresholds.sh docker.profile.thresholds.yml; do
+	curl -fsSL --retry 3 -o "${TMP_DIR}/containerdevops/scripts/${name}" \
+		"https://raw.githubusercontent.com/pirlruc/containerdevops/${CONTAINERDEVOPS_REF}/scripts/${name}"
+done
 
 uv sync --frozen --all-groups
 docker compose -f docker-compose.test.yml up -d --wait
 
 uv run ruff format --check src tests
 uv run ruff check src tests
+uv run ruff check scripts/export-openapi.py
 uv run mypy . --exclude '(\.devops|\.venv|migrations|docs|\.github)' --strict --any-exprs-report "${TMP_DIR}/any"
 MYPY_ANY_DIR="${TMP_DIR}/any" uv run python - <<'PY'
 import os
@@ -183,6 +190,10 @@ if git grep -nl "${A1_TOKEN}" -- ':!docs/guardrails' ':!.github/scaffold'; then
 	echo "A1 failure: forbidden index filename token found in tracked files" >&2
 	exit 1
 fi
+
+# The same files as the container-iac job. compose.smoke.yaml is an overlay and cannot stand alone.
+bash "${TMP_DIR}/containerdevops/scripts/check-compose-gates.sh" \
+	compose.yaml docker-compose.test.yml docker-compose.dast.yml
 
 docker build -t forseti:local .
 docker compose -f compose.yaml -f compose.smoke.yaml -p forseti-smoke up -d --build --wait
