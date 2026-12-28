@@ -26,7 +26,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      # The test page needs no token. The container-build job builds with the real web app.
+      # The test page needs no token. The container-build and compose-smoke jobs use the real web app.
       additional_contexts:
         web-assets: ./tests/fixtures/web-assets
     restart: "no"

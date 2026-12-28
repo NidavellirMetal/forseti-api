@@ -497,8 +497,8 @@ milestones:
           problem: >-
             The image name, the lock file, the documentation, and the workflows
             name the old owner. Several jobs fail in a private repository of
-            this plan, and the smoke test and the ZAP scan cannot download a
-            private web app.
+            this plan, and the smoke test, the ZAP scan, and the release cannot
+            download a private web app.
           goal: >-
             Ship v0.4.2 from the new owner, and keep the CI green after the
             change to private.
@@ -531,14 +531,13 @@ milestones:
             guardrail_refs:
               - CI-053
           - id: FRS-MOVE-001-T2
-            title: Run the smoke test and the ZAP scan without the private web app
+            title: Run the ZAP scan without the private web app
             instructions:
               files:
-                - compose.smoke.yaml
                 - docker-compose.dast.yml
                 - tests/fixtures/web-assets/index.html
             verification:
-              - Both stacks start and serve the test page
+              - The stack starts and serves the test page, and the scan has no failure
             guardrail_refs:
               - DOCKER-BUILD-005
           - id: FRS-MOVE-001-T3
@@ -555,9 +554,10 @@ milestones:
               - SC-PROV-001
               - SC-SIGN-001
           - id: FRS-MOVE-001-T4
-            title: Release with a private web app
+            title: Release and test with a private web app
             instructions:
               files:
+                - .github/workflows/ci.yml
                 - .github/workflows/release.yml
             verification:
               - Starts after pirlruc/containerdevops#400 is released

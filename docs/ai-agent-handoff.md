@@ -66,7 +66,8 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 - `pydevops` runs `mypy . --strict --any-exprs-report` (`< 1.0 Any / 1K SLOC`), `radon` (`CC <= 8`, `MI >= 40`), and `interrogate` (`>= 95%`) across both `src/` and `tests/`. Keep test modules modular and use `forseti.jsonutil.loads_object` instead of `json.loads`.
 - `.syft.yaml` excludes `.devops` and `.venv` so `syft`/`pip-audit` evaluate only the application dependency lock.
 - To test an unreleased SPA, inject its build via `docker build --build-context web-assets=../forseti-web/dist .`.
-- The smoke test and the ZAP scan build with `tests/fixtures/web-assets` in place of the web app (`additional_contexts`). Only `container-build` and the release download the real one.
+- The ZAP scan builds with `tests/fixtures/web-assets` in place of the web app (`additional_contexts`). `container-build`, `compose-smoke`, and the release download the real one.
+- `compose.smoke.yaml` has no `build` and no `image`. With one of them, KICS reads it as a complete stack and reports each setting that `compose.yaml` already has.
 - CodeQL, dependency review, SARIF uploads, attestations, and the image signature follow `github.event.repository.private`. Semgrep, Trivy, gitleaks, and the license gate always run.
 - Image references need a lowercase owner. `release.yml` passes `github_owner: nidavellirmetal`, because the shared workflow does not convert the name (pirlruc/containerdevops#406).
 - Pass `--build` to every local `docker compose up`. Without it, Compose reuses an old image and the smoke test checks the wrong version.
@@ -75,7 +76,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Suggested next work
 
-- Keep `forseti-web` public until `container-publish.yml` accepts a build secret (pirlruc/containerdevops#400). Before that, a release of this repository cannot download a private web app. CI can, with the secret `FORSETI_WEB_READ_TOKEN`.
-- After pirlruc/containerdevops#400 ships: pass `build_secrets` in `release.yml`, as `ci.yml` does. After pirlruc/containerdevops#404 ships: set `sign: true` again and let only `attest` follow the visibility.
+- Keep `forseti-web` public until `container-publish.yml` and `container-compose-smoke.yml` accept a build secret (pirlruc/containerdevops#400). Before that, the smoke test and a release cannot download a private web app. `container-build` can, with the secret `FORSETI_WEB_READ_TOKEN`.
+- After pirlruc/containerdevops#400 ships: pass `build_secrets` to the release and to `compose-smoke`, as `container-build` does. After pirlruc/containerdevops#404 ships: set `sign: true` again and let only `attest` follow the visibility.
 
 *Last updated: 2026-12-28 — owner references and workflows for the private repository.*

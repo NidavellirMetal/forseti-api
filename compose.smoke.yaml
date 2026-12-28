@@ -4,10 +4,6 @@ services:
     environment:
       POSTGRES_PASSWORD: smoke-test-password-only
   api:
-    build:
-      # The test page needs no token. The container-build job builds with the real web app.
-      additional_contexts:
-        web-assets: ./tests/fixtures/web-assets
     environment:
       PGPASSWORD: smoke-test-password-only
       FORSETI_SESSION_SECRET: smoke-test-session-secret-at-least-32-bytes-long
