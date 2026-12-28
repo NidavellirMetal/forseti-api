@@ -5,6 +5,22 @@
 
 milestones:
   - name: Phase 1 — Foundation
+    tasks:
+      - id: FRS-DOCS-001
+        title: Check the two vendored scripts with ruff in CI
+        instructions:
+          files:
+            - .github/workflows/ci.yml
+            - scripts/check-ci-local.sh
+            - scripts/lint-doc-links.py
+            - scripts/validate-yaml.py
+        verification:
+          - The ruff_paths input of the docs job names scripts/lint-doc-links.py and scripts/validate-yaml.py, and scripts/check-ci-local.sh checks the same files
+          - The 17 findings of the current rules (14 DOC201, 1 DOC501, S404, S607) are solved without a new suppression. The scripts are vendored, so a change of their text starts in the source repository
+          - bash scripts/check-ci-local.sh
+        guardrail_refs:
+          - CI-008
+          - CI-067
     epics:
       - id: FRS-API-001
         status: done

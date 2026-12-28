@@ -76,6 +76,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Suggested next work
 
+- `FRS-DOCS-001`: small open task from the review of 2026-12-24.
 - Keep `forseti-web` public until `container-publish.yml` and `container-compose-smoke.yml` accept a build secret (pirlruc/containerdevops#400). Before that, the smoke test and a release cannot download a private web app. `container-build` can, with the secret `FORSETI_WEB_READ_TOKEN`.
 - After pirlruc/containerdevops#400 ships: pass `build_secrets` to the release and to `compose-smoke`, as `container-build` does. After pirlruc/containerdevops#404 ships: set `sign: true` again and let only `attest` follow the visibility.
 
