@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search finds words of the rationale.
 - `HEAD /api/v1/healthz`.
 - CI upgrades a database with rows of the last release, and replays the new migrations down and up.
+- A monthly workflow measures the mutation score of the modules that decide without a database. It is 82%, and the floor is 70%.
 - This repository reports its own guardrail deviations on a tag.
 
 ### Changed

@@ -85,6 +85,20 @@ def _redirect(target: str) -> _Handler:
     return lambda _request: httpx2.Response(302, headers={"location": target})
 
 
+def _refused(message: str) -> pytest.RaisesExc[ImportErrorDetail]:
+    """Expect an upstream error with a message.
+
+    Args:
+        message: Part of the message.
+
+    Returns:
+        Context manager for the call that fails.
+    """
+    return pytest.raises(
+        ImportErrorDetail, match=message, check=lambda error: error.code == "upstream_error"
+    )
+
+
 def test_asset_redirect_works_without_the_token(tmp_path: Path) -> None:
     """The signed download host receives no credentials."""
     upstream = _Upstream(b"{}")
@@ -122,7 +136,7 @@ def test_endless_redirects_stop(tmp_path: Path) -> None:
     """A redirect loop ends after a fixed number of requests."""
     upstream = _Upstream(b"{}")
     upstream.on_index = _redirect(f"{_API}/index")
-    with pytest.raises(ImportErrorDetail, match="too often"):
+    with _refused("too often"):
         upstream.download(tmp_path)
     assert len(upstream.seen) == 7
 
@@ -139,7 +153,7 @@ def test_oversized_asset_is_cut_off(tmp_path: Path) -> None:
 
     upstream = _Upstream(b"{}")
     upstream.on_index = lambda _request: httpx2.Response(200, content=_endless())
-    with pytest.raises(ImportErrorDetail, match="too large"):
+    with _refused("too large"):
         upstream.download(tmp_path)
     assert sum(served) == MAX_INDEX_UPLOAD_BYTES + len(chunk)
 
@@ -152,7 +166,7 @@ def test_slow_download_ends() -> None:
         ReleaseClient(
             _API, "t", max_bytes=9, transport=transport, monotonic=lambda: next(clock)
         ) as client,
-        pytest.raises(ImportErrorDetail, match="too long"),
+        _refused("too long"),
     ):
         client.get(f"{_API}/index", "*/*")
 
@@ -191,9 +205,9 @@ def test_missing_asset_or_server_error(tmp_path: Path, answer: int) -> None:
 
 def test_unknown_release_and_broken_document(tmp_path: Path) -> None:
     """A missing release and a document that is no JSON are reported."""
-    with pytest.raises(ImportErrorDetail, match="not found"):
+    with _refused("not found"):
         _Upstream(b"{}").download(tmp_path, tag="9.9.9")
     settings = build_test_settings(tmp_path, guardrails_token="read-token")
     broken = httpx2.MockTransport(lambda _request: httpx2.Response(200, content=b"<html>"))
-    with pytest.raises(ImportErrorDetail, match="not JSON"):
+    with _refused("not JSON"):
         download_release_index("1.0.0", settings, broken)

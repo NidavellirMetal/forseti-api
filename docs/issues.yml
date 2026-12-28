@@ -356,6 +356,7 @@ milestones:
               - CI-025
               - CI-058
           - id: PYDEVOPS-001-T2
+            status: done
             title: Turn on the new gates that apply
             instructions:
               files:

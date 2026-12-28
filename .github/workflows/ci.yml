@@ -137,6 +137,8 @@ jobs:
         .github/dependabot.yml
         .github/workflows/ci.yml
         .github/workflows/guardrails-report.yml
+        .github/workflows/mutation.yml
+        .github/config/mutation-profile.yml
         .github/workflows/release.yml
         .github/workflows/scorecard.yml
         .github/workflows/token-audit.yml

@@ -30,6 +30,17 @@ from forseti.settings import DEFAULT_OIDC_ISSUER, Settings
 hypothesis_settings.register_profile("ci", derandomize=True, deadline=None)
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark the tests that need PostgreSQL, so the mutation run can leave them out.
+
+    Args:
+        items: Collected tests.
+    """
+    for item in items:
+        if isinstance(item, pytest.Function) and "clean_db" in item.fixturenames:
+            item.add_marker(pytest.mark.database)
+
+
 def _dict_val(obj: object, key: str) -> object:
     """Return dict value for key when obj is a dict, else None."""
     return obj.get(key) if isinstance(obj, dict) else None
