@@ -2,9 +2,9 @@
 
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](issues.yml). Do not copy it here.
 
-*Last updated: 2026-12-28 — `FRS-API-004`.*
+*Last updated: 2026-12-28 — `forseti-web` `v0.4.0` in the image.*
 
-**Last agent focus:** `FRS-API-004` roles, bounded downloads, login limits, and correct reports (`v0.4.0`).
+**Last agent focus:** `web.lock` -> `forseti-web` `v0.4.0` (`v0.4.1`).
 
 ---
 
@@ -36,6 +36,7 @@ Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and contai
 | `web.lock` -> `forseti-web` `v0.3.0` | done (`v0.3.1`), deployed to the homelab LAN |
 | `FRS-OPS-001` Migration round trip and pinned OpenAPI diff | done |
 | `FRS-API-004` Roles, bounded downloads, login limits, correct reports | done (`v0.4.0`) |
+| `web.lock` -> `forseti-web` `v0.4.0` | done (`v0.4.1`) |
 
 ## Verification
 
@@ -70,7 +71,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Suggested next work
 
-- Bundle `forseti-web` `v0.4.0` (`v0.4.1`).
+- Move the repository to its new owner. The pull request with the owner changes waits for the transfer.
 - Before `forseti-web` becomes private, create the secret `FORSETI_WEB_READ_TOKEN`. `container-publish.yml` accepts no build secret, so the release job also needs a change then. `container-compose-smoke.yml` and the DAST job accept none either.
 
-*Last updated: 2026-12-28 — `FRS-API-004`.*
+*Last updated: 2026-12-28 — `forseti-web` `v0.4.0` in the image.*

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+### Changed
+
+- The image contains `forseti-web` v0.4.0: a new design with an icon, totals, links that keep the catalog version, and an import page only for admins.
+
+### Fixed
+
+- The monthly mutation run leaves out every test that needs PostgreSQL. One test had no marker, so the run failed.
+
 ## [0.4.0] - 2026-12-28
 
 ### Upgrade notes

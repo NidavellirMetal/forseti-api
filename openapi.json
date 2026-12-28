@@ -1510,7 +1510,7 @@
   "info": {
     "description": "Guardrails catalog browser and OIDC deviation tracker API.",
     "title": "Forseti API",
-    "version": "0.4.0"
+    "version": "0.4.1"
   },
   "openapi": "3.1.0",
   "paths": {
