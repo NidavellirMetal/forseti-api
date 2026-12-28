@@ -44,7 +44,6 @@ services:
       FORSETI_OIDC_AUDIENCE: https://forseti-dast.example.invalid
       FORSETI_SESSION_SECRET: ${FORSETI_SESSION_SECRET:-dast-ephemeral-session-secret-32-bytes-minimum}
       FORSETI_COOKIE_SECURE: "true"
-      FORSETI_TRUSTED_PROXY: "false"
     ports:
       - "127.0.0.1:${FORSETI_HOST_PORT:-8000}:8000"
     healthcheck:

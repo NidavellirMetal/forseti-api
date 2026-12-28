@@ -424,6 +424,7 @@ milestones:
               - REL-PUB-007
               - REL-VER-003
           - id: FRS-API-004-T2
+            status: done
             title: Add roles, bounded downloads, per-address login limits, and proxy trust
             instructions:
               files:
@@ -439,6 +440,7 @@ milestones:
               - PY-CONC-003
               - SQL-MIG-001
           - id: FRS-API-004-T3
+            status: done
             title: Correct pending reports, reused names, version order, and paging
             instructions:
               files:
