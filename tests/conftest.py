@@ -10,11 +10,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
+import httpx2
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from hypothesis import settings as hypothesis_settings
 from jwt.algorithms import RSAAlgorithm
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
@@ -25,13 +26,16 @@ from forseti.db import create_db_engine, make_session_factory, run_migrations
 from forseti.jsonutil import loads_object
 from forseti.settings import DEFAULT_OIDC_ISSUER, Settings
 
+# PY-TEST-004: CI and the local parity script run the same examples on every run.
+hypothesis_settings.register_profile("ci", derandomize=True, deadline=None)
+
 
 def _dict_val(obj: object, key: str) -> object:
     """Return dict value for key when obj is a dict, else None."""
     return obj.get(key) if isinstance(obj, dict) else None
 
 
-def _find_postgres_container_id(client: httpx.Client) -> str | None:
+def _find_postgres_container_id(client: httpx2.Client) -> str | None:
     """Return the running Postgres container ID from the Docker daemon.
 
     Args:
@@ -64,8 +68,8 @@ def _docker_bridge_db_url() -> str | None:
     if not sock.exists():
         return None
     my_id = Path("/etc/hostname").read_text(encoding="utf-8").strip()
-    with httpx.Client(
-        transport=httpx.HTTPTransport(uds=str(sock)), base_url="http://docker"
+    with httpx2.Client(
+        transport=httpx2.HTTPTransport(uds=str(sock)), base_url="http://docker"
     ) as client:
         me_obj = loads_object(client.get(f"/containers/{my_id}/json").content)
         nets = _dict_val(_dict_val(me_obj, "NetworkSettings"), "Networks")
@@ -183,27 +187,27 @@ def mint_jwt(
 
 
 class MutableJwksHandler:
-    """Controllable httpx.MockTransport handler serving JWKS responses."""
+    """Controllable httpx2.MockTransport handler serving JWKS responses."""
 
     def __init__(self, keys: list[dict[str, object]]) -> None:
         self.keys = list(keys)
         self.request_count = 0
         self.fail_next = False
 
-    def handle(self, request: httpx.Request) -> httpx.Response:
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
         """Serve current JWKS keys or simulate a 500 error.
 
         Args:
-            request: Outgoing httpx request.
+            request: Outgoing httpx2 request.
 
         Returns:
-            Mock httpx.Response.
+            Mock httpx2.Response.
         """
         _ = request
         self.request_count += 1
         if self.fail_next:
-            return httpx.Response(500, json={"error": "boom"})
-        return httpx.Response(200, json={"keys": self.keys})
+            return httpx2.Response(500, json={"error": "boom"})
+        return httpx2.Response(200, json={"keys": self.keys})
 
 
 @pytest.fixture(scope="session", name="db_engine")
@@ -389,7 +393,7 @@ def make_mock_client(
         create_app(
             build_test_settings(spa_root),
             engine=engine,
-            jwks_transport=httpx.MockTransport(jwks.handle),
+            jwks_transport=httpx2.MockTransport(jwks.handle),
         )
     )
 

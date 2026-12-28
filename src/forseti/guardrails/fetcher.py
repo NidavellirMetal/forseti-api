@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-import httpx
+import httpx2
 from sqlalchemy.orm import Session
 
 from forseti.guardrails.importer import ImportErrorDetail, ImportResult, import_index_bytes
@@ -86,14 +86,14 @@ def _parse_expected_sha256(checksum_bytes: bytes) -> str:
 def _download_release_assets(
     release_url: str,
     headers: dict[str, str],
-    transport: httpx.BaseTransport | None,
+    transport: httpx2.BaseTransport | None,
 ) -> tuple[bytes, bytes]:
     """Download the catalog index and its SHA-256 checksum from a GitHub Release.
 
     Args:
         release_url: GitHub Releases tag API URL.
         headers: Authenticated GitHub API headers.
-        transport: Optional httpx transport override.
+        transport: Optional httpx2 transport override.
 
     Returns:
         Tuple `(index_bytes, sha_bytes)`.
@@ -102,7 +102,7 @@ def _download_release_assets(
         ImportErrorDetail: On upstream HTTP or payload shape failure.
     """
     try:
-        with httpx.Client(
+        with httpx2.Client(
             timeout=_TIMEOUT_SECONDS,
             transport=transport,
             follow_redirects=True,
@@ -119,7 +119,7 @@ def _download_release_assets(
             index_resp.raise_for_status()
             sha_resp = client.get(sha_url, headers=bin_headers)
             sha_resp.raise_for_status()
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         raise ImportErrorDetail(
             "upstream_error", "Upstream GitHub Releases request failed."
         ) from exc
@@ -131,7 +131,7 @@ def fetch_and_import_release(
     *,
     tag: str,
     settings: Settings,
-    transport: httpx.BaseTransport | None = None,
+    transport: httpx2.BaseTransport | None = None,
 ) -> ImportResult:
     """Download, verify SHA-256, and import a guardrails release from GitHub Releases.
 
@@ -139,7 +139,7 @@ def fetch_and_import_release(
         db: Active database session.
         tag: Semantic version tag (e.g. `1.21.0`).
         settings: Runtime settings carrying token, repo, and API base URL.
-        transport: Optional httpx transport override for offline tests.
+        transport: Optional httpx2 transport override for offline tests.
 
     Returns:
         ImportResult from importing the verified catalog bytes.

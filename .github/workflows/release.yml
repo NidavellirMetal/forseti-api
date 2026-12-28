@@ -4,7 +4,7 @@ name: release
 on:
   push:
     tags:
-      - "v[0-9]*.[0-9]*.[0-9]*"
+      - "v*"
 
 # CI-002
 concurrency:
@@ -15,59 +15,22 @@ concurrency:
 permissions: {}
 
 jobs:
-  prepare:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # CI-003
+  # REL-VER-003: the tag and the package version agree.
+  preflight:
     permissions:
       contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Require the tag to match the package version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          declared="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
-          if [[ "${TAG#v}" != "${declared}" ]]; then
-            echo "::error::tag ${TAG} does not match pyproject version ${declared}"
-            exit 1
-          fi
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Generate CycloneDX SBOM
-        run: |
-          docker run --rm -v "${{ github.workspace }}:/src:ro" -w /src \
-            ghcr.io/pirlruc/ci-supply-chain@sha256:48bdef07dabec0849b97d1c282832b9102ab197384f037c7dab1a43ec91b6be9 \
-            syft -q dir:. -o cyclonedx-json > forseti-sbom.cdx.json
-
-      - name: Upload OpenAPI 3.1 contract, schema, and SBOM for release signing
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-assets
-          path: |
-            openapi.json
-            schema/report-v1.schema.json
-            forseti-sbom.cdx.json
-          retention-days: 1 # CI-041
+    uses: pirlruc/commondevops/.github/workflows/common-version-preflight.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      sources: pyproject.toml#project.version
 
   publish-image:
-    needs: [prepare]
+    needs: [preflight]
     permissions:
       contents: read
       packages: write
       id-token: write # CI-038: keyless cosign + provenance
       attestations: write
-    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@0932e93c135aff3a2fc90c358cd45a8cdbc13f4a # 6.17.1
+    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       dockerfile: Dockerfile
       image_name: forseti
@@ -82,63 +45,29 @@ jobs:
       image_documentation: https://github.com/pirlruc/forseti-api#readme
       image_url: https://github.com/pirlruc/forseti-api
       blocking: true
-      scripts_ref: 0932e93c135aff3a2fc90c358cd45a8cdbc13f4a
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
   release-sign:
-    needs: [prepare, publish-image]
+    needs: [publish-image]
     permissions:
       contents: write
       id-token: write
       attestations: write
-    uses: pirlruc/commondevops/.github/workflows/common-release-sign.yml@b42163fe5b4b922f545fb1811d0397ac1d70af08 # v6.20.1
+    uses: pirlruc/commondevops/.github/workflows/common-release-sign.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       tag: ${{ github.ref_name }}
-      release_artifact: release-assets
-      release_files: |
+      static_files: |
         openapi.json
-        report-v1.schema.json
-        forseti-sbom.cdx.json
+        schema/report-v1.schema.json
+      generate_sbom: true
       sign: true
 
-  append-digests:
+  # REL-PUB-005: the release notes name the digest of each platform.
+  release-digests:
     needs: [publish-image, release-sign]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # CI-003
     permissions:
       contents: write
       packages: read
-    steps:
-      - name: Append container image digest table (REL-PUB-005)
-        env:
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          GHCR_USER: ${{ github.actor }}
-        run: |
-          set -euo pipefail
-          printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
-          ref="ghcr.io/pirlruc/forseti:${TAG#v}"
-          index_digest="$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "${ref}" | tr -d '"')"
-          if [[ -z "${index_digest}" ]]; then
-            echo "::error::missing index digest for ${ref}"
-            exit 1
-          fi
-          platforms="$(docker buildx imagetools inspect --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{.Digest}}{{println}}{{end}}' "${ref}")"
-          if [[ -z "${platforms}" ]]; then
-            echo "::error::no platform manifests for ${ref}"
-            exit 1
-          fi
-          rows="$(awk -v ref="${ref}" -v index_digest="${index_digest}" \
-            'NF { printf "| `%s` | `%s` | %s `%s` |\n", ref, index_digest, $1, $2 }' <<< "${platforms}")"
-          {
-            printf '## Image digests: ghcr.io/pirlruc/forseti\n\n'
-            printf '%s\n' "| Image | Index | Platform |" "| --- | --- | --- |"
-            printf '%s\n' "${rows}"
-          } > release-digests.md
-          gh release view "${TAG}" --repo "${REPO}" --json body -q .body > existing.md
-          {
-            cat existing.md
-            printf '\n\n'
-            cat release-digests.md
-          } > updated.md
-          gh release edit "${TAG}" --repo "${REPO}" --notes-file updated.md
+    uses: pirlruc/commondevops/.github/workflows/common-release-digests.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      images: ghcr.io/pirlruc/forseti:${{ github.ref_name }}

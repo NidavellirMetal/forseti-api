@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -20,7 +20,7 @@ from tests.conftest import (
     seed_admin_and_login,
     upload_synthetic_index,
 )
-from tests.support import edited_index
+from tests.support import edited_index, json_of
 
 _ASSET_JSON = "-".join(("guardrails", "index.json"))
 _ASSET_SHA = f"{_ASSET_JSON}.sha256"
@@ -54,10 +54,10 @@ def test_empty_catalog_and_idempotent_upload(
     """Verify empty catalog responses and idempotent multipart index uploads."""
     client = make_mock_client(clean_db, web_root, primary_keypair)
     csrf = seed_admin_and_login(client, clean_db)
-    assert client.get("/api/v1/guardrails").json()["items"] == []
-    assert client.get("/api/v1/packs").json() == []
-    assert client.get("/api/v1/categories").json() == []
-    assert client.get("/api/v1/guardrails/facets").json()["packs"] == []
+    assert json_of(client.get("/api/v1/guardrails"))["items"] == []
+    assert json_of(client.get("/api/v1/packs")) == []
+    assert json_of(client.get("/api/v1/categories")) == []
+    assert json_of(client.get("/api/v1/guardrails/facets"))["packs"] == []
 
     files = {"file": ("catalog.json", synthetic_index_bytes, "application/json")}
     assert (
@@ -69,7 +69,7 @@ def test_empty_catalog_and_idempotent_upload(
     repeat = client.post(
         "/api/v1/admin/guardrail-versions", files=files, headers={"x-csrf-token": csrf}
     )
-    assert repeat.status_code == 200 and repeat.json()["created"] is False
+    assert repeat.status_code == 200 and json_of(repeat)["created"].value is False
 
 
 def test_catalog_search_facets_and_pagination(
@@ -84,14 +84,14 @@ def test_catalog_search_facets_and_pagination(
     upload_synthetic_index(client, csrf, synthetic_index_bytes, "v1.json")
     upload_synthetic_index(client, csrf, _make_v2_index(synthetic_index_bytes), "v2.json")
 
-    cov = client.get("/api/v1/guardrails", params={"q": "coverage", "language": "python"}).json()
+    cov = json_of(client.get("/api/v1/guardrails", params={"q": "coverage", "language": "python"}))
     assert cov["version_tag"] == "0.1.0-synthetic"
     assert [i["gid"] for i in cov["items"]] == ["PY-TEST-002"]
 
-    page1 = client.get("/api/v1/guardrails", params={"limit": 2}).json()
-    page2 = client.get(
-        "/api/v1/guardrails", params={"limit": 2, "cursor": page1["next_cursor"]}
-    ).json()
+    page1 = json_of(client.get("/api/v1/guardrails", params={"limit": 2}))
+    page2 = json_of(
+        client.get("/api/v1/guardrails", params={"limit": 2, "cursor": str(page1["next_cursor"])})
+    )
     assert len(page1["items"]) == 2 and len(page2["items"]) == 2
     assert client.get("/api/v1/guardrails", params={"cursor": "bad"}).status_code == 422
 
@@ -108,7 +108,7 @@ def test_catalog_facets_packs_and_deprecated(
         create_app(
             build_test_settings(web_root),
             engine=clean_db,
-            jwks_transport=httpx.MockTransport(jwks.handle),
+            jwks_transport=httpx2.MockTransport(jwks.handle),
         )
     )
     hdrs = {"x-csrf-token": seed_admin_and_login(client, clean_db)}
@@ -122,12 +122,12 @@ def test_catalog_facets_packs_and_deprecated(
         files={"file": ("v2.json", _make_v2_index(synthetic_index_bytes), "application/json")},
         headers=hdrs,
     )
-    facets = client.get("/api/v1/guardrails/facets").json()
+    facets = json_of(client.get("/api/v1/guardrails/facets"))
     assert any(b["value"] == "python" and b["count"] == 2 for b in facets["languages"])
-    assert len(client.get("/api/v1/packs").json()) == 3
-    assert len(client.get("/api/v1/categories").json()) == 3
-    assert len(client.get("/api/v1/guardrail-versions").json()) == 2
-    dep = client.get("/api/v1/guardrails", params={"deprecated": "true"}).json()
+    assert len(json_of(client.get("/api/v1/packs"))) == 3
+    assert len(json_of(client.get("/api/v1/categories"))) == 3
+    assert len(json_of(client.get("/api/v1/guardrail-versions"))) == 2
+    dep = json_of(client.get("/api/v1/guardrails", params={"deprecated": "true"}))
     assert [i["gid"] for i in dep["items"]] == ["SYN-DEP-001"]
 
 
@@ -143,11 +143,11 @@ def test_admin_fetch_release_verification_and_errors(
     checksum_state = [f"{good_sha}  {_ASSET_JSON}\n"]
     status_state = [200]
 
-    def _github_handler(request: httpx.Request) -> httpx.Response:
+    def _github_handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/releases/tags/1.21.0"):
             if status_state[0] != 200:
-                return httpx.Response(status_state[0])
-            return httpx.Response(
+                return httpx2.Response(status_state[0])
+            return httpx2.Response(
                 200,
                 json={
                     "assets": [
@@ -157,18 +157,18 @@ def test_admin_fetch_release_verification_and_errors(
                 },
             )
         if request.url.path.endswith("/assets/1"):
-            return httpx.Response(200, content=index)
+            return httpx2.Response(200, content=index)
         if request.url.path.endswith("/assets/2"):
-            return httpx.Response(200, content=checksum_state[0].encode("utf-8"))
-        return httpx.Response(404)
+            return httpx2.Response(200, content=checksum_state[0].encode("utf-8"))
+        return httpx2.Response(404)
 
     jwks = MutableJwksHandler([primary_keypair.jwk])
     cfg = build_test_settings(web_root, guardrails_token="ghp_test_read_token")
     app = create_app(
         cfg,
         engine=clean_db,
-        jwks_transport=httpx.MockTransport(jwks.handle),
-        github_transport=httpx.MockTransport(_github_handler),
+        jwks_transport=httpx2.MockTransport(jwks.handle),
+        github_transport=httpx2.MockTransport(_github_handler),
     )
     client = TestClient(app)
     hdrs = {"x-csrf-token": seed_admin_and_login(client, clean_db)}
@@ -198,4 +198,4 @@ def test_admin_fetch_release_verification_and_errors(
     good = client.post(
         "/api/v1/admin/guardrail-versions/fetch", json={"tag": "1.21.0"}, headers=hdrs
     )
-    assert good.status_code == 201 and good.json()["guardrail_count"] == 4
+    assert good.status_code == 201 and json_of(good)["guardrail_count"] == 4

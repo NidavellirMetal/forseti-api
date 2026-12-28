@@ -1,22 +1,46 @@
 #!/usr/bin/env bash
 # Local parity for forseti-api quality, OpenAPI, container, and security gates (CI-008).
-# ci-jobs: python-quality openapi-diff container-lint container-iac container-build compose-smoke docs pins secrets-sast supply-chain suppressions scaffold-verify codeql dependency-review required
+# ci-jobs: python-quality openapi-diff migration container-lint container-iac container-build compose-smoke docs pins secrets-sast supply-chain suppressions scaffold-verify codeql dependency-review required
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
 
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "${TMP_DIR}"' EXIT
+
+# The shared scripts at the commit that ci.yml pins, so both run the same check (CI-034).
+COMMONDEVOPS_REF="$(sed -n 's/.*common-openapi-diff\.yml@\([0-9a-f]\{40\}\).*/\1/p' .github/workflows/ci.yml)"
+mkdir -p "${TMP_DIR}/commondevops/scripts"
+for name in openapi-diff.sh fetch-verified.sh migration_roundtrip.py; do
+	curl -fsSL --retry 3 -o "${TMP_DIR}/commondevops/scripts/${name}" \
+		"https://raw.githubusercontent.com/pirlruc/commondevops/${COMMONDEVOPS_REF}/scripts/${name}"
+done
+CONTAINERDEVOPS_REF="$(sed -n 's/.*container-iac\.yml@\([0-9a-f]\{40\}\).*/\1/p' .github/workflows/ci.yml)"
+mkdir -p "${TMP_DIR}/containerdevops/scripts"
+for name in check-compose-gates.sh read-thresholds.sh docker.profile.thresholds.yml; do
+	curl -fsSL --retry 3 -o "${TMP_DIR}/containerdevops/scripts/${name}" \
+		"https://raw.githubusercontent.com/pirlruc/containerdevops/${CONTAINERDEVOPS_REF}/scripts/${name}"
+done
+PYDEVOPS_REF="$(sed -n 's/.*python-quality\.yml@\([0-9a-f]\{40\}\).*/\1/p' .github/workflows/ci.yml)"
+curl -fsSL --retry 3 -o "${TMP_DIR}/hypothesis_profile_check.py" \
+	"https://raw.githubusercontent.com/pirlruc/pydevops/${PYDEVOPS_REF}/scripts/hypothesis_profile_check.py"
+
 uv sync --frozen --all-groups
 docker compose -f docker-compose.test.yml up -d --wait
 
+# The CI gate reads only the first line of output, so a warning on import fails it too.
+uv run python "${TMP_DIR}/hypothesis_profile_check.py" ci tests 2>&1 | sed -n '1{p;/^ok:/!q1}'
 uv run ruff format --check src tests
 uv run ruff check src tests
-uv run mypy . --exclude '(\.devops|\.venv|migrations|docs|\.github)' --strict --any-exprs-report /tmp/forseti-mypy-any
-uv run python - <<'PY'
+uv run ruff check scripts/export-openapi.py
+uv run mypy . --exclude '(\.devops|\.venv)' --strict --any-exprs-report "${TMP_DIR}/any"
+MYPY_ANY_DIR="${TMP_DIR}/any" uv run python - <<'PY'
+import os
 import sys
 from pathlib import Path
 
-lines = Path("/tmp/forseti-mypy-any/any-exprs.txt").read_text(encoding="utf-8").splitlines()
+lines = (Path(os.environ["MYPY_ANY_DIR"]) / "any-exprs.txt").read_text(encoding="utf-8").splitlines()
 total_line = [ln for ln in lines if ln.strip().startswith("Total")]
 if not total_line:
     sys.exit("missing Total line in mypy any-exprs.txt")
@@ -66,7 +90,7 @@ if errors:
 if rate > 5.0:
     sys.exit(f"code issue rate {rate:.2f} > 5.0 per 1K SLOC")
 PY
-uv run pytest -q --cov-report=json
+uv run pytest -q --cov-report=json --hypothesis-profile=ci
 uv run python - <<'PY'
 import json
 import sys
@@ -84,6 +108,8 @@ uv run interrogate . -e .devops -e .venv -e migrations -e docs -e .github --fail
 uv run pydoclint src
 uv run bandit -c pyproject.toml -r src -q
 uv run pip-audit
+uv run vulture . --exclude .venv,.github,docs/guardrails,build,dist,mutants
+uv run deptry .
 
 uv run python - <<'PY'
 import json
@@ -136,16 +162,19 @@ if lowest < 40.0 or mean < 60.0:
 print(f"radon ok: worst_cc={worst} avg_cc={avg:.2f} min_mi={lowest:.2f} avg_mi={mean:.2f}")
 PY
 
-tmp_openapi="$(mktemp)"
-trap 'rm -f "${tmp_openapi}"' EXIT
-uv run python scripts/export-openapi.py "${tmp_openapi}"
-diff -u openapi.json "${tmp_openapi}"
-if git show origin/main:openapi.json >/dev/null 2>&1; then
-	base_openapi="$(mktemp)"
-	git show origin/main:openapi.json >"${base_openapi}"
-	bash scripts/openapi-diff.sh "${base_openapi}" openapi.json
-	rm -f "${base_openapi}"
+uv run python scripts/export-openapi.py "${TMP_DIR}/openapi.json"
+diff -u openapi.json "${TMP_DIR}/openapi.json"
+if git show origin/main:openapi.json >"${TMP_DIR}/openapi-base.json" 2>/dev/null; then
+	bash "${TMP_DIR}/commondevops/scripts/openapi-diff.sh" "${TMP_DIR}/openapi-base.json" openapi.json
 fi
+
+# APP-SQL-001. It uses the last release tag, so commit a new migration before you rely on it.
+MIGRATION="bash '${ROOT}/scripts/migration-check.sh'"
+bash scripts/migration-check.sh setup
+UPGRADE_COMMAND="${MIGRATION} upgrade" DOWNGRADE_COMMAND="${MIGRATION} downgrade" \
+	SEED_COMMAND="${MIGRATION} seed" COUNTS_COMMAND="${MIGRATION} counts" \
+	REVISION_COMMAND="${MIGRATION} revision" \
+	python3 "${TMP_DIR}/commondevops/scripts/migration_roundtrip.py"
 
 uv run python scripts/lint-doc-links.py
 uv run python scripts/validate-yaml.py \
@@ -156,6 +185,9 @@ uv run python scripts/validate-yaml.py \
 uv run python .github/scaffold/scripts/check-reusable-callers.py .github/workflows/*.yml
 uv run python scripts/check_suppressions.py --base origin/main
 sh scripts/check-submodule-pins.sh
+sh .github/scaffold/scripts/check-tag-format.sh .
+python3 .github/scaffold/scripts/check-dependabot-from.py .
+python3 .github/scaffold/scripts/check-guardrails-packs.py --root .
 
 # Amendment A1: ensure zero real index filename references exist in tracked files.
 A1_TOKEN="guardrails""-index"
@@ -163,6 +195,10 @@ if git grep -nl "${A1_TOKEN}" -- ':!docs/guardrails' ':!.github/scaffold'; then
 	echo "A1 failure: forbidden index filename token found in tracked files" >&2
 	exit 1
 fi
+
+# The same files as the container-iac job. compose.smoke.yaml is an overlay and cannot stand alone.
+bash "${TMP_DIR}/containerdevops/scripts/check-compose-gates.sh" \
+	compose.yaml docker-compose.test.yml docker-compose.dast.yml
 
 docker build -t forseti:local .
 docker compose -f compose.yaml -f compose.smoke.yaml -p forseti-smoke up -d --build --wait
@@ -172,13 +208,13 @@ if [ "${RUN_ZAP:-0}" = "1" ]; then
 	dast_down() {
 		docker compose -f docker-compose.dast.yml -p forseti-dast down -v >/dev/null 2>&1 || true
 	}
-	trap dast_down EXIT
+	trap 'dast_down; rm -rf "${TMP_DIR}"' EXIT
 	docker compose -f docker-compose.dast.yml -p forseti-dast up -d --build --wait
 	docker run --rm --network host \
 		-v "${ROOT}/.zap:/zap/wrk:ro" \
 		ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
 		zap-baseline.py -t "http://127.0.0.1:${FORSETI_HOST_PORT:-8000}" -c rules.tsv -I
 	dast_down
-	trap - EXIT
+	trap 'rm -rf "${TMP_DIR}"' EXIT
 fi
 echo "forseti-api local CI ok"

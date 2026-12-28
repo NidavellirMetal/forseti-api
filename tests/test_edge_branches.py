@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -17,6 +17,7 @@ from tests.conftest import (
     build_test_settings,
     seed_admin_and_login,
 )
+from tests.support import json_of
 
 
 def _client(clean_db: Engine, keypair: OidcKeyPair, web_root: Path) -> TestClient:
@@ -35,7 +36,7 @@ def _client(clean_db: Engine, keypair: OidcKeyPair, web_root: Path) -> TestClien
         create_app(
             build_test_settings(web_root),
             engine=clean_db,
-            jwks_transport=httpx.MockTransport(jwks.handle),
+            jwks_transport=httpx2.MockTransport(jwks.handle),
         )
     )
 
@@ -145,10 +146,10 @@ def test_catalog_and_deviation_extra_filters(
             "version": "0.0.0-synthetic",
         },
     )
-    assert [i["gid"] for i in filtered.json()["items"]] == ["PY-TEST-002"]
+    assert [i["gid"] for i in json_of(filtered)["items"]] == ["PY-TEST-002"]
     assert client.get("/api/v1/guardrails/MISSING-001").status_code == 404
     devs = client.get(
         "/api/v1/deviations",
         params={"gid": "PY-TEST-002", "repo": "pirlruc/none", "review_before": "2027-01-01"},
     )
-    assert devs.status_code == 200 and devs.json()["items"] == []
+    assert devs.status_code == 200 and json_of(devs)["items"] == []

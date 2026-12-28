@@ -2,8 +2,9 @@
 
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](issues.yml). Do not copy it here.
 
-**Last updated: 2026-12-20 — `FRS-API-003`.*
-**Last agent focus:** `FRS-API-003` security, data correctness, and error handling (`v0.3.0`).
+*Last updated: 2026-12-27 — `FRS-API-004`.*
+
+**Last agent focus:** `FRS-API-004` roles, bounded downloads, login limits, and correct reports (`v0.4.0`).
 
 ---
 
@@ -15,11 +16,11 @@ Public Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and
 
 ## Pins
 
-- `docs/guardrails`: annotated tag `1.21.0` (`8dc0fe022d8a87232ed30ecd394295bd99d2864b`)
-- `.github/scaffold`: annotated tag `1.20.0` (`34a6801ce1fb5a65c2ee8b1ed45fb0bdb61a89a8`)
-- `pydevops`: `3.11.4` (`7fa606a1fea58cd82dd221a0befe37925bac22a5`)
-- `commondevops`: `v6.20.1` (`b42163fe5b4b922f545fb1811d0397ac1d70af08`)
-- `containerdevops`: `6.17.1` (`0932e93c135aff3a2fc90c358cd45a8cdbc13f4a`)
+- `docs/guardrails`: annotated tag `1.23.0` (`dbf920f7bdf22f763221895a05be995aa1bb6bc5`)
+- `.github/scaffold`: annotated tag `1.23.0` (`6147210a9d803e4d94833f325843cd50dc27fa9b`)
+- `pydevops`: `4.1.0` (`c062711dfefb96233b34f7ed4cd115f080213a96`)
+- `commondevops`: `v6.33.0` (`f7932e71ccde0323e83423dc58a2633d8d1a6341`)
+- `containerdevops`: `6.27.0` (`ddad4e921bbc52089d9b18ca6f1886cf6a3065ef`)
 
 ## Delivery status
 
@@ -32,7 +33,9 @@ Public Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and
 | `web.lock` -> `forseti-web` `v0.2.1` | done (`v0.2.6`) |
 | Local `RUN_ZAP=1` DAST parity + `release.yml` `append-digests` (`REL-PUB-005`) | done (`v0.2.7`) |
 | `FRS-API-003` Data correctness, security, and error handling | done (`v0.3.0`) |
-| `web.lock` -> `forseti-web` `v0.3.0` | done (`v0.3.1`) |
+| `web.lock` -> `forseti-web` `v0.3.0` | done (`v0.3.1`), deployed to the homelab LAN |
+| `FRS-OPS-001` Migration round trip and pinned OpenAPI diff | done |
+| `FRS-API-004` Roles, bounded downloads, login limits, correct reports | in progress (`v0.4.0`) |
 
 ## Verification
 
@@ -46,6 +49,8 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Known pitfalls
 
+- `scripts/check_suppressions.py` and `scripts/lint-doc-links.py` have typed `argparse.Namespace` classes. A scaffold sync overwrites them, and then the mypy density gate fails. Restore the classes.
+- The migration round trip starts from the last release tag. `tests/fixtures/migration-seed.sql` uses the schema of that release, so update it after a release that changes a table.
 - CI lints the whole repository with `pylint .`. Import test helpers as `tests.conftest` and `tests.support`, because bare names fail there. An extra `sys.path` entry in `pyproject.toml` makes pylint stop with a fatal error and no score.
 - `check_suppressions.py` compares commits with `main`. Commit before you rely on its result.
 - The OpenAPI gate treats a new `security` entry or a retyped 422 `detail` as breaking. Route requirements are in `x-required-security-schemes`, and `detail` stays a list for validation errors.
@@ -60,6 +65,6 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Suggested next work
 
-- Deploy `v0.3.1` to the homelab LAN.
+- Finish `FRS-API-004`, and then bundle the next `forseti-web` release.
 
-*Last updated: 2026-12-20 — `FRS-API-003`.*
+*Last updated: 2026-12-27 — `FRS-API-004`.*

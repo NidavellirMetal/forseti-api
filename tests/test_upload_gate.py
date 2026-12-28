@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import Engine
 
 from tests.conftest import seed_admin_and_login
-from tests.support import make_client
+from tests.support import json_of, make_client
 
 _URL = "/api/v1/admin/guardrail-versions"
 
@@ -50,7 +50,7 @@ def test_oversized_upload_is_cut_off(
     }
     body: bytes | Generator[bytes] = b"".join(_chunks(18)) if declared else _chunks(18)
     resp = client.post(_URL, content=body, headers=headers)
-    assert resp.status_code == 413 and resp.json()["code"] == "body_too_large"
+    assert resp.status_code == 413 and json_of(resp)["code"] == "body_too_large"
 
 
 @pytest.mark.parametrize(
@@ -74,4 +74,4 @@ def test_upload_without_a_file_is_a_client_error(
         "content-type": content_type,
     }
     resp = client.post(_URL, content=content, headers=headers)
-    assert resp.status_code == 422 and resp.json()["code"] == "schema_invalid"
+    assert resp.status_code == 422 and json_of(resp)["code"] == "schema_invalid"

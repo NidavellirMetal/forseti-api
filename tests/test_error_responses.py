@@ -6,7 +6,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
@@ -15,10 +15,10 @@ from forseti.db import make_session_factory
 from forseti.guardrails.importer import import_index_bytes
 from forseti.jsonutil import loads_object
 from tests.conftest import OidcKeyPair, make_mock_client, seed_admin_and_login
-from tests.support import make_client, make_deviation, make_payload, post_report
+from tests.support import json_of, make_client, make_deviation, make_payload, post_report
 
 
-def _assert_problem(resp: httpx.Response, status: int, code: str) -> None:
+def _assert_problem(resp: httpx2.Response, status: int, code: str) -> None:
     """Assert a problem+json response with the expected status and code.
 
     Args:
@@ -39,7 +39,7 @@ def test_framework_errors_use_problem_json(clean_db: Engine, web_root: Path) -> 
     bad = client.post("/api/v1/auth/login", json={"username": "u", "password": ["s3cret-value"]})
     _assert_problem(bad, 422, "invalid_request")
     assert "s3cret-value" not in bad.text
-    assert bad.json()["detail"][0]["loc"] == ["body", "password"]
+    assert json_of(bad)["detail"][0]["loc"] == ["body", "password"]
     _assert_problem(client.put("/api/v1/auth/login"), 405, "method_not_allowed")
 
 

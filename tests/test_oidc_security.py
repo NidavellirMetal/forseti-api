@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import jwt
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -20,6 +20,7 @@ from tests.conftest import (
     make_rsa_keypair,
     mint_jwt,
 )
+from tests.support import json_of
 
 
 def _client(
@@ -44,7 +45,7 @@ def _client(
     """
     cfg = build_test_settings(web_root, ip_rate_limit=ip_limit, repo_rate_limit=repo_limit)
     return TestClient(
-        create_app(cfg, engine=clean_db, jwks_transport=httpx.MockTransport(jwks.handle))
+        create_app(cfg, engine=clean_db, jwks_transport=httpx2.MockTransport(jwks.handle))
     )
 
 
@@ -69,7 +70,7 @@ def test_oidc_rejects_bad_algorithms_and_claims(
             json=sample_report_payload,
             headers={"Authorization": f"Bearer {bad_tok}"},
         )
-        assert res.status_code == 401 and res.json()["code"] == "invalid_algorithm"
+        assert res.status_code == 401 and json_of(res)["code"] == "invalid_algorithm"
 
     past = int((datetime.now(UTC) - timedelta(hours=1)).timestamp())
     bad_overrides = (
@@ -139,7 +140,7 @@ def test_oidc_rejects_owner_branch_mismatch_and_replay(
     replay = client.post(
         "/api/v1/reports", json=sample_report_payload, headers={"Authorization": f"Bearer {fixed}"}
     )
-    assert replay.status_code == 401 and replay.json()["code"] == "token_replayed"
+    assert replay.status_code == 401 and json_of(replay)["code"] == "token_replayed"
 
 
 def test_oidc_kid_rotation_and_body_cap(

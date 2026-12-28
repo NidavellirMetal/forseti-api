@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 import anyio
-import httpx
+import httpx2
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
@@ -88,7 +88,7 @@ class _GuardrailsController:
         self,
         settings: Settings,
         session_factory: sessionmaker[Session],
-        github_transport: httpx.BaseTransport | None,
+        github_transport: httpx2.BaseTransport | None,
     ) -> None:
         self._settings = settings
         self._sessions = session_factory
@@ -295,14 +295,14 @@ def build_guardrails_router(
     settings: Settings,
     session_factory: sessionmaker[Session],
     *,
-    github_transport: httpx.BaseTransport | None = None,
+    github_transport: httpx2.BaseTransport | None = None,
 ) -> APIRouter:
     """Build `/api/v1` router for guardrails catalog reads and admin imports.
 
     Args:
         settings: Runtime settings.
         session_factory: SQLAlchemy session factory.
-        github_transport: Optional httpx transport for testing admin release fetch.
+        github_transport: Optional httpx2 transport for testing admin release fetch.
 
     Returns:
         Configured APIRouter.

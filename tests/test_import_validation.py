@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import Engine
 
@@ -62,7 +62,7 @@ def test_threshold_is_compared_for_the_deviating_guardrail(
     assert outcome.findings_summary == expected
 
 
-def _release_transport(index: bytes) -> httpx.MockTransport:
+def _release_transport(index: bytes) -> httpx2.MockTransport:
     """Serve one release whose checksum matches its index.
 
     Args:
@@ -73,13 +73,13 @@ def _release_transport(index: bytes) -> httpx.MockTransport:
     """
     digest = hashlib.sha256(index).hexdigest().encode()
 
-    def _handle(request: httpx.Request) -> httpx.Response:
+    def _handle(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/index"):
-            return httpx.Response(200, content=index)
+            return httpx2.Response(200, content=index)
         if request.url.path.endswith("/sum"):
-            return httpx.Response(200, content=digest)
+            return httpx2.Response(200, content=digest)
         base = "https://api.github.test.invalid"
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "assets": [
@@ -89,7 +89,7 @@ def _release_transport(index: bytes) -> httpx.MockTransport:
             },
         )
 
-    return httpx.MockTransport(_handle)
+    return httpx2.MockTransport(_handle)
 
 
 def test_fetched_index_must_match_requested_tag(
@@ -114,13 +114,13 @@ def test_fetch_holds_no_connection_during_download(
     inner = _release_transport(synthetic_index_bytes)
     in_use: list[str] = []
 
-    def _spy(request: httpx.Request) -> httpx.Response:
+    def _spy(request: httpx2.Request) -> httpx2.Response:
         in_use.append(clean_db.pool.status())
         return inner.handle_request(request)
 
     settings = build_test_settings(tmp_path, guardrails_token="tok")
     with make_session_factory(clean_db)() as db:
         fetch_and_import_release(
-            db, tag="0.0.0-synthetic", settings=settings, transport=httpx.MockTransport(_spy)
+            db, tag="0.0.0-synthetic", settings=settings, transport=httpx2.MockTransport(_spy)
         )
     assert in_use and all("Current Checked out connections: 0" in line for line in in_use)

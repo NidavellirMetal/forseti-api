@@ -6,7 +6,7 @@ import threading
 import time
 from collections.abc import Callable
 
-import httpx
+import httpx2
 from jwt import PyJWK
 from jwt.exceptions import PyJWTError
 
@@ -50,7 +50,7 @@ def _parse_jwk_entries(raw_keys: list[object]) -> dict[str, PyJWK]:
 
 
 class JwksCache:
-    """Thread-safe in-process JWKS cache backed by httpx."""
+    """Thread-safe in-process JWKS cache backed by httpx2."""
 
     def __init__(
         self,
@@ -59,7 +59,7 @@ class JwksCache:
         ttl_seconds: float = _DEFAULT_TTL_SECONDS,
         refresh_cooldown_seconds: float = _DEFAULT_REFRESH_COOLDOWN_SECONDS,
         monotonic: Callable[[], float] = time.monotonic,
-        transport: httpx.BaseTransport | None = None,
+        transport: httpx2.BaseTransport | None = None,
     ) -> None:
         self._url = jwks_url
         self._ttl = ttl_seconds
@@ -82,7 +82,7 @@ class JwksCache:
             JwksUnavailableError: When the fetch fails or returns no usable key.
         """
         try:
-            with httpx.Client(
+            with httpx2.Client(
                 timeout=_FETCH_TIMEOUT_SECONDS,
                 transport=self._transport,
                 follow_redirects=False,
@@ -90,7 +90,7 @@ class JwksCache:
                 response = client.get(self._url)
                 response.raise_for_status()
                 raw = loads_object(response.content)
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             raise JwksUnavailableError("jwks_fetch_failed") from exc
         if not isinstance(raw, dict):
             raise JwksUnavailableError("jwks_invalid_payload")
