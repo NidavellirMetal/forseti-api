@@ -318,6 +318,7 @@ milestones:
               - CI-034
 
       - id: PYDEVOPS-001
+        status: done
         title: Pin pydevops 4.1.0 and use its new gates
         decision: >-
           In the context of the CI and release workflows, facing pins on older
@@ -373,6 +374,7 @@ milestones:
               - PY-TEST-005
 
       - id: FRS-API-004
+        status: done
         title: Roles, bounded downloads, LAN-safe login, and correct reports (v0.4.0)
         decision: >-
           In the context of a tracker that will accept reports from the
