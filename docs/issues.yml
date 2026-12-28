@@ -481,4 +481,4 @@ milestones:
               - The Mutation workflow passes on the default branch
             guardrail_refs:
               - PY-TEST-005
-              - SC-DEP-001
+              - SC-DEP-009
