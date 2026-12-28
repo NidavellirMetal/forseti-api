@@ -1,6 +1,6 @@
 {
   "repo": "NidavellirMetal/forseti-web",
-  "tag": "v0.4.0",
+  "tag": "v0.4.1",
   "asset": "forseti-web-dist.tar.gz",
-  "sha256": "af2b136ec717547d5dc19bdbf3b12b3b05cc483cee0cf225306285ecca3a0b4b"
+  "sha256": "1de92145c3ad74c19b2f40310ccc0c2c1c8f42a539b7f8f1d4129d59c384881e"
 }

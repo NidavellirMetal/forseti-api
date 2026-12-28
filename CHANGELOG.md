@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-28
+
+### Security
+
+- The image contains `forseti-web` v0.4.1, which updates i18next to 27.2.16 (GHSA-5xg9-f724-hv46 and GHSA-8wxj-2q28-5gvw).
+
 ### Fixed
 
 - The package names in `pyproject.toml` are in lowercase, so that Dependabot can update them.

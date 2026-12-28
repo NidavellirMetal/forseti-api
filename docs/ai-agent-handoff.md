@@ -2,9 +2,9 @@
 
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](issues.yml). Do not copy it here.
 
-*Last updated: 2026-12-28 — owner references and workflows for the private repository.*
+*Last updated: 2026-12-28 — release v0.4.3. The repositories stay public until the development is finished.*
 
-**Last agent focus:** `FRS-MOVE-001`: move to `NidavellirMetal` (`v0.4.2`).
+**Last agent focus:** `web.lock` -> `forseti-web` `v0.4.1` (`v0.4.3`), after the move to `NidavellirMetal`.
 
 ---
 
@@ -38,6 +38,7 @@ Python 3.13 / FastAPI / PostgreSQL 18 service (`NidavellirMetal/forseti-api`) an
 | `FRS-API-004` Roles, bounded downloads, login limits, correct reports | done (`v0.4.0`) |
 | `web.lock` -> `forseti-web` `v0.4.0` | done (`v0.4.1`), signed release |
 | `FRS-MOVE-001` New owner, new image name, private workflows | moved (`v0.4.2`). `T3` and `T4` are open until the repositories are private |
+| `web.lock` -> `forseti-web` `v0.4.1` | done (`v0.4.3`), signed release |
 
 ## Verification
 
@@ -83,4 +84,4 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 - Keep `forseti-web` public until `container-publish.yml` and `container-compose-smoke.yml` accept a build secret (pirlruc/containerdevops#400). Before that, the smoke test and a release cannot download a private web app. `container-build` can, with the secret `FORSETI_WEB_READ_TOKEN`.
 - After pirlruc/containerdevops#400 ships: pass `build_secrets` to the release and to `compose-smoke`, as `container-build` does. After pirlruc/containerdevops#404 ships: set `sign: true` again and let only `attest` follow the visibility.
 
-*Last updated: 2026-12-28 — owner references and workflows for the private repository.*
+*Last updated: 2026-12-28 — release v0.4.3. The repositories stay public until the development is finished.*
