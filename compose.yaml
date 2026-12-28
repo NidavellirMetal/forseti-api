@@ -31,6 +31,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      secrets:
+        - gh_token
     restart: unless-stopped
     mem_limit: 512m
     pids_limit: 256
@@ -101,6 +103,11 @@ networks:
   data:
     internal: true
   edge:
+
+# Only the image build reads it, and only a private forseti-web needs it.
+secrets:
+  gh_token:
+    environment: FORSETI_WEB_READ_TOKEN
 
 volumes:
   pgdata:

@@ -33,7 +33,7 @@ docker compose -f docker-compose.test.yml up -d --wait
 uv run python "${TMP_DIR}/hypothesis_profile_check.py" ci tests 2>&1 | sed -n '1{p;/^ok:/!q1}'
 uv run ruff format --check src tests
 uv run ruff check src tests
-uv run ruff check scripts/export-openapi.py
+uv run ruff check scripts/export-openapi.py scripts/fetch_web_assets.py
 uv run mypy . --exclude '(\.devops|\.venv)' --strict --any-exprs-report "${TMP_DIR}/any"
 MYPY_ANY_DIR="${TMP_DIR}/any" uv run python - <<'PY'
 import os

@@ -1,0 +1,6 @@
+forseti-api
+Copyright 2026 Nuno Monteiro (Nidavellir Metal)
+
+Releases up to v0.3.1 were published under the MIT License, and that license
+still applies to them. The container image also contains third-party software
+under its own licenses. The SBOM of each release lists it.

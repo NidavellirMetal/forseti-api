@@ -455,6 +455,7 @@ milestones:
               - APP-SQL-001
               - PY-TEST-002
           - id: FRS-API-004-T4
+            status: done
             title: Support a private web release and set the proprietary licence
             instructions:
               files:

@@ -64,7 +64,8 @@ def test_report_entry_is_read_field_by_field() -> None:
     )
     assert parse_deviation_entry(_ENTRY) == full
     short = parse_deviation_entry({k: v for k, v in _ENTRY.items() if k not in _OPTIONAL})
-    assert [getattr(short, name) for name in _OPTIONAL] == [None] * 5
+    assert (short.key, short.org_default, short.repo_value) == (None, None, None)
+    assert (short.approved_by, short.details) == (None, None)
 
 
 @pytest.mark.parametrize(

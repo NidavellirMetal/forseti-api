@@ -10,7 +10,7 @@ Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](
 
 ## What this repo is
 
-Public Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and container image (`ghcr.io/pirlruc/forseti`).
+Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and container image (`ghcr.io/pirlruc/forseti`). The license is proprietary since `v0.4.0`. The repository is still public and is prepared to become private.
 
 **Visibility rule (A1):** This repository is **public**. NEVER commit exported guardrails catalog files, guardrail text, or rationale here. All committed fixtures must be synthetic (`"guardrails_version": "0.0.0-synthetic"`).
 
@@ -35,7 +35,7 @@ Public Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and
 | `FRS-API-003` Data correctness, security, and error handling | done (`v0.3.0`) |
 | `web.lock` -> `forseti-web` `v0.3.0` | done (`v0.3.1`), deployed to the homelab LAN |
 | `FRS-OPS-001` Migration round trip and pinned OpenAPI diff | done |
-| `FRS-API-004` Roles, bounded downloads, login limits, correct reports | in progress (`v0.4.0`) |
+| `FRS-API-004` Roles, bounded downloads, login limits, correct reports | done (`v0.4.0`) |
 
 ## Verification
 
@@ -52,6 +52,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 - Mutation tests (`uv run mutmut run --max-children 6`, about 30 seconds) cover the modules in `[tool.mutmut]`. `tests/conftest.py` marks every test that uses PostgreSQL, and the mutation run leaves those out. Delete `mutants/` afterwards, because mypy and pylint also read it. The floor is copied to `.github/config/mutation-profile.yml`, because CI cannot read the private guardrails submodule.
 - `Response.json()` returns `Any`. Use `json_of()` from `tests/support.py`, or the density gate fails.
 - Login and rate limits live in the memory of one process. Do not add `uvicorn` workers without a shared store.
+- If a local build stops at a DNS error, the resolver of the computer is slow. Resolve the hosts first and pass them with `--add-host`.
 - Do not commit `.oasdiff/`. It is a local tool cache.
 - `scripts/check_suppressions.py` and `scripts/lint-doc-links.py` have typed `argparse.Namespace` classes. A scaffold sync overwrites them, and then the mypy density gate fails. Restore the classes.
 - The migration round trip starts from the last release tag. `tests/fixtures/migration-seed.sql` uses the schema of that release, so update it after a release that changes a table.
@@ -69,6 +70,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Suggested next work
 
-- Finish `FRS-API-004`, and then bundle the next `forseti-web` release.
+- Bundle `forseti-web` `v0.4.0` (`v0.4.1`).
+- Before `forseti-web` becomes private, create the secret `FORSETI_WEB_READ_TOKEN`. `container-publish.yml` accepts no build secret, so the release job also needs a change then. `container-compose-smoke.yml` and the DAST job accept none either.
 
 *Last updated: 2026-12-28 — `FRS-API-004`.*
