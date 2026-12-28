@@ -63,8 +63,7 @@ def test_unpinned_report_uses_the_latest_version(
     with make_session_factory(clean_db)() as db:
         for outcome in (early, late):
             detail = get_report_detail(db, outcome.report_id)
-            assert detail is not None
-            assert detail.guardrails_commit is None
+            assert detail is not None and detail.guardrails_commit is None
             assert detail.guardrails_version_tag == "0.0.0-synthetic"
 
 

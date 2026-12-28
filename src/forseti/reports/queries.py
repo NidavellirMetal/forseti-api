@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
@@ -135,6 +134,30 @@ def _build_repo_summary(
     )
 
 
+def _latest_reports(
+    db: Session, repos: Sequence[Repo]
+) -> dict[int, tuple[Report, list[Deviation]]]:
+    """Load the newest report of each repository with its deviations.
+
+    Args:
+        db: Active database session.
+        repos: Repositories to look up.
+
+    Returns:
+        Report and deviations by repository ID. A repository without a report is missing.
+    """
+    reports = db.scalars(
+        select(Report)
+        .prefix_with("DISTINCT ON (reports.repo_id)")
+        .where(Report.repo_id.in_([repo.id for repo in repos]))
+        .order_by(Report.repo_id.asc(), Report.received_at.desc(), Report.id.desc())
+    ).all()
+    found: dict[int, tuple[Report, list[Deviation]]] = {r.id: (r, []) for r in reports}
+    for dev in db.scalars(select(Deviation).where(Deviation.report_id.in_(found))):
+        found[dev.report_id][1].append(dev)
+    return {report.repo_id: (report, devs) for report, devs in found.values()}
+
+
 def list_repos(
     db: Session, *, after_name: str | None = None, limit: int = 500
 ) -> tuple[list[RepoSummary], str | None]:
@@ -154,27 +177,12 @@ def list_repos(
     names = names.order_by(CurrentRepoView.full_name.asc()).limit(limit + 1)
     rows = db.scalars(select(Repo).where(Repo.id.in_(names)).order_by(Repo.full_name.asc())).all()
     repos = rows[:limit]
-    latest_rows = db.scalars(
-        select(Report)
-        .prefix_with("DISTINCT ON (reports.repo_id)")
-        .where(Report.repo_id.in_([repo.id for repo in repos]))
-        .order_by(Report.repo_id.asc(), Report.received_at.desc(), Report.id.desc())
-    ).all()
-    latest_by_repo = {r.repo_id: r for r in latest_rows}
-    devs_by_report: dict[int, list[Deviation]] = defaultdict(list)
-    report_ids = [r.id for r in latest_rows]
-    for dev in db.scalars(select(Deviation).where(Deviation.report_id.in_(report_ids))):
-        devs_by_report[dev.report_id].append(dev)
+    latest = _latest_reports(db, repos)
     today = _utc_today()
-    items = [
-        _build_repo_summary(
-            repo,
-            latest_by_repo.get(repo.id),
-            devs_by_report.get(latest_by_repo[repo.id].id, []) if repo.id in latest_by_repo else [],
-            today,
-        )
-        for repo in repos
-    ]
+    items: list[RepoSummary] = []
+    for repo in repos:
+        report, devs = latest.get(repo.id, (None, []))
+        items.append(_build_repo_summary(repo, report, devs, today))
     has_more = len(rows) > limit
     return items, encode_name_cursor(repos[-1].full_name) if has_more else None
 

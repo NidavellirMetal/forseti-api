@@ -57,6 +57,11 @@ def test_admin_role_is_visible_and_allowed(clean_db: Engine, web_root: Path) -> 
     assert json_of(answer)["code"] == "token_not_configured"
 
 
+def _stored_roles(engine: Engine) -> dict[str, str]:
+    with make_session_factory(engine)() as db:
+        return {user.username: user.role for user in db.scalars(select(User))}
+
+
 def test_role_commands(
     clean_db: Engine, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -67,8 +72,8 @@ def test_role_commands(
         return run_cli(args, settings=settings)
 
     account = ("--display-name", "D", "--password", _PASSWORD)
-    assert _run("create-admin", "--username", "root", *account) == 0
-    assert _run("create-user", "--username", "reader", *account) == 0
+    for command, name in (("create-admin", "root"), ("create-user", "reader")):
+        assert _run(command, "--username", name, *account) == 0
     assert _run("set-role", "--username", "root", "--role", "viewer") == 2
     assert "last active admin" in capsys.readouterr().err
     steps = (
@@ -76,13 +81,11 @@ def test_role_commands(
         ("root", "viewer", 0),
         ("nobody", "admin", 2),
         ("root", "owner", 2),
+        ("root", "", 2),
     )
-    codes = [_run("set-role", "--username", name, "--role", role) for name, role, _ in steps]
-    assert codes == [code for _, _, code in steps]
-    assert _run("set-role", "--username", "root") == 2
-    with make_session_factory(clean_db)() as db:
-        roles = {user.username: user.role for user in db.scalars(select(User))}
-    assert roles == {"root": "viewer", "reader": "admin"}
+    for name, role, code in steps:
+        assert _run("set-role", "--username", name, "--role", role) == code
+    assert _stored_roles(clean_db) == {"root": "viewer", "reader": "admin"}
 
 
 def test_names_that_differ_only_in_case(clean_db: Engine) -> None:
