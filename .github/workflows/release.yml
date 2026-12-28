@@ -33,17 +33,20 @@ jobs:
     uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       dockerfile: Dockerfile
-      image_name: forseti
+      image_name: forseti-api
+      # A registry accepts lowercase names only.
+      github_owner: nidavellirmetal
       platforms: linux/amd64,linux/arm64
-      sign: true
+      # The signature step also attests, and GitHub attests a private repository only on the Enterprise plan.
+      sign: ${{ !github.event.repository.private }}
       tag_latest: true
       verify_platforms: true
       verify_command: "/app/.venv/bin/python --version"
       structure_test_config: container-structure-test.yaml
       image_title: forseti
       image_description: Forseti engineering guardrails browser and OIDC deviation tracker
-      image_documentation: https://github.com/pirlruc/forseti-api#readme
-      image_url: https://github.com/pirlruc/forseti-api
+      image_documentation: https://github.com/NidavellirMetal/forseti-api#readme
+      image_url: https://github.com/NidavellirMetal/forseti-api
       blocking: true
       scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
@@ -61,6 +64,7 @@ jobs:
         schema/report-v1.schema.json
       generate_sbom: true
       sign: true
+      attest: ${{ !github.event.repository.private }}
 
   # REL-PUB-005: the release notes name the digest of each platform.
   release-digests:
@@ -70,4 +74,4 @@ jobs:
       packages: read
     uses: pirlruc/commondevops/.github/workflows/common-release-digests.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
-      images: ghcr.io/pirlruc/forseti:${{ github.ref_name }}
+      images: ghcr.io/nidavellirmetal/forseti-api:${{ github.ref_name }}

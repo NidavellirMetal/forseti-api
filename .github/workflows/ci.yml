@@ -26,6 +26,8 @@ jobs:
       pull-requests: write
     uses: pirlruc/pydevops/.github/workflows/python-quality.yml@c062711dfefb96233b34f7ed4cd115f080213a96 # 4.1.0
     with:
+      # The images of the jobs are private packages of the pirlruc account. The token of this repository cannot read them.
+      container_username: pirlruc
       strictness_level: High
       docstring_format: Google
       enable_dast: true
@@ -43,6 +45,8 @@ jobs:
       app_install_command: uv sync --frozen --all-groups
       test_compose_file: docker-compose.test.yml
       test_compose_services: postgres
+    secrets:
+      container_token: ${{ secrets.GHCR_READ_TOKEN }}
 
   openapi-diff:
     permissions:
@@ -87,6 +91,7 @@ jobs:
     with:
       compose_files: compose.yaml docker-compose.test.yml docker-compose.dast.yml
       blocking: true
+      upload_sarif: ${{ !github.event.repository.private }}
       scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
 
   container-build:
@@ -143,13 +148,12 @@ jobs:
         .github/workflows/mutation.yml
         .github/config/mutation-profile.yml
         .github/workflows/release.yml
-        .github/workflows/scorecard.yml
         .github/workflows/token-audit.yml
       run_link_lint: true
       pinned_link_lint: true
       run_hygiene: true
       hygiene_owners: pirlruc,NjordLabs,NidavellirMetal
-      hygiene_allowed_repos: pirlruc/forseti-api,pirlruc/forseti-web,pirlruc/forseti-report-action,pirlruc/guardrails,pirlruc/github-scaffold,pirlruc/methodologies,pirlruc/*devops
+      hygiene_allowed_repos: NidavellirMetal/forseti-api,NidavellirMetal/forseti-web,NjordLabs/forseti-report-action,pirlruc/guardrails,pirlruc/github-scaffold,pirlruc/methodologies,pirlruc/*devops
       scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
 
   pins:
@@ -167,8 +171,12 @@ jobs:
       packages: read
     uses: pirlruc/commondevops/.github/workflows/common-secrets-sast.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
+      # The job image is a private package of the pirlruc account. The token of this repository cannot read it.
+      container_username: pirlruc
       blocking: true
       scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+    secrets:
+      container_token: ${{ secrets.GHCR_READ_TOKEN }}
 
   supply-chain:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
@@ -179,8 +187,13 @@ jobs:
       security-events: write
     uses: pirlruc/commondevops/.github/workflows/common-supply-chain.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
+      # The job image is a private package of the pirlruc account. The token of this repository cannot read it.
+      container_username: pirlruc
       blocking: true
+      upload_sarif: ${{ !github.event.repository.private }}
       scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+    secrets:
+      container_token: ${{ secrets.GHCR_READ_TOKEN }}
 
   suppressions:
     permissions:
@@ -203,6 +216,7 @@ jobs:
     secrets:
       packs_token: ${{ secrets.GUARDRAILS_READ_TOKEN }}
 
+  # Code scanning, dependency review, and attestations are free only for a public repository.
   codeql:
     permissions:
       actions: read
@@ -211,8 +225,10 @@ jobs:
     uses: pirlruc/commondevops/.github/workflows/common-codeql.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       languages: python,actions
+      run_codeql: ${{ !github.event.repository.private }}
 
   dependency-review:
+    if: ${{ !github.event.repository.private }}
     permissions:
       contents: read
       pull-requests: read

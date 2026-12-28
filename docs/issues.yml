@@ -500,3 +500,85 @@ milestones:
             guardrail_refs:
               - PY-TEST-005
               - SC-DEP-009
+      - id: FRS-MOVE-001
+        title: Move the service to NidavellirMetal and prepare it to be private (v0.4.2)
+        decision: >-
+          In the context of a proprietary service, facing a public repository
+          and an image of a personal account, we decided to move both to
+          NidavellirMetal under the name forseti-api and to let the features
+          that need a public repository follow its visibility, to achieve one
+          pull request that is correct before and after the change, accepting
+          that every deployment changes its image path once.
+        overview:
+          problem: >-
+            The image name, the lock file, the documentation, and the workflows
+            name the old owner. Several jobs fail in a private repository of
+            this plan, and the smoke test, the ZAP scan, and the release cannot
+            download a private web app.
+          goal: >-
+            Ship v0.4.2 from the new owner, and keep the CI green after the
+            change to private.
+        acceptance_criteria:
+          - The image ghcr.io/nidavellirmetal/forseti-api:0.4.2 is signed and has the same behaviour as 0.4.1
+          - The CI run after the transfer is green
+          - The CI run after the change to private is green and has no warning about a missing feature
+          - No token is in the image, its history, or a log
+          - Each guardrail that the plan cannot meet has an approved deviation
+        guardrail_refs:
+          - CI-046
+          - CI-053
+          - DOCKER-BUILD-005
+          - SC-PROV-001
+          - SC-SIGN-001
+        tasks:
+          - id: FRS-MOVE-001-T1
+            status: done
+            title: Change the owner, the image name, and the conditions of the workflows
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - .github/workflows/release.yml
+                - .github/workflows/guardrails-report.yml
+                - Dockerfile
+                - web.lock
+                - README.md
+            verification:
+              - bash scripts/check-ci-local.sh
+              - The CI run after the transfer is green
+            guardrail_refs:
+              - CI-053
+          - id: FRS-MOVE-001-T2
+            status: done
+            title: Run the ZAP scan without the private web app
+            instructions:
+              files:
+                - docker-compose.dast.yml
+                - tests/fixtures/web-assets/index.html
+            verification:
+              - The stack starts and serves the test page, and the scan has no failure
+            guardrail_refs:
+              - DOCKER-BUILD-005
+          - id: FRS-MOVE-001-T3
+            title: Record the plan limits and test the private repository
+            instructions:
+              files:
+                - docs/guardrail-deviations.yml
+            verification:
+              - The entries for CI-045, CI-046, SC-PROV-001, and SC-SIGN-001 have an approval and a review date
+              - A pull request in the private repository is green
+            guardrail_refs:
+              - CI-045
+              - CI-046
+              - SC-PROV-001
+              - SC-SIGN-001
+          - id: FRS-MOVE-001-T4
+            title: Release and test with a private web app
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - .github/workflows/release.yml
+            verification:
+              - Starts after pirlruc/containerdevops#400 is released
+              - The image history and the layers do not contain the token
+            guardrail_refs:
+              - DOCKER-BUILD-005

@@ -61,9 +61,9 @@ FROM scratch
 
 LABEL org.opencontainers.image.title="forseti" \
       org.opencontainers.image.description="Forseti engineering guardrails browser and OIDC deviation tracker" \
-      org.opencontainers.image.source="https://github.com/pirlruc/forseti-api" \
-      org.opencontainers.image.url="https://github.com/pirlruc/forseti-api" \
-      org.opencontainers.image.documentation="https://github.com/pirlruc/forseti-api#readme" \
+      org.opencontainers.image.source="https://github.com/NidavellirMetal/forseti-api" \
+      org.opencontainers.image.url="https://github.com/NidavellirMetal/forseti-api" \
+      org.opencontainers.image.documentation="https://github.com/NidavellirMetal/forseti-api#readme" \
       org.opencontainers.image.licenses="LicenseRef-Proprietary" \
       org.opencontainers.image.vendor="Nidavellir Metal"
 
