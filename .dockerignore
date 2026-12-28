@@ -15,7 +15,8 @@ coverage.xml
 htmlcov
 docs
 tests
-scripts
+scripts/*
+!scripts/fetch_web_assets.py
 web
 *.pyc
 __pycache__

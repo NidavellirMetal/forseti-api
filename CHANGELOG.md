@@ -7,12 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Upgrade notes
 
 - Migrations `0003` and `0004` run at startup. Every existing account becomes an `admin`, because `forseti create-admin` made it. New accounts from `forseti create-user` are viewers.
 - `FORSETI_TRUSTED_PROXY` is removed. Set `FORSETI_TRUSTED_PROXIES` to the addresses of your proxies. Without it, every client behind the proxy shares one address and one rate limit.
 - `FORSETI_ALLOWED_OWNERS` accepts four owners by default. Set it to your own owners.
 - `compose.yaml` passes the database password in `PGPASSWORD` and no longer in the URL.
+
+### License
+
+- From this version on, the license is proprietary. Earlier releases keep the MIT License.
 
 ### Security
 
@@ -26,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The image build can download a private `forseti-web` release. It reads the token from the BuildKit secret `gh_token`, so the token is in no layer.
 - Roles `admin` and `viewer`, and the commands `forseti create-user` and `forseti set-role`.
 - `limit` and `cursor` for `GET /api/v1/repos` and `GET /api/v1/repos/{owner}/{repo}/reports`. The `X-Next-Cursor` header holds the next cursor, and the body stays a list.
 - `source_url` on guardrails. It is null when `FORSETI_GUARDRAILS_REPO` is empty.

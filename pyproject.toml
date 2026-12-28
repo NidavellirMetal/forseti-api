@@ -4,11 +4,12 @@ requires = ["setuptools>=82.0.1", "wheel>=0.47.0"]
 
 [project]
 name = "forseti"
-version = "0.3.1"
+version = "0.4.0"
 description = "Backend service for Forseti — engineering guardrails browser and deviation tracker."
 requires-python = ">=3.13"
-authors = [{ name = "pirlruc" }]
-license = "MIT"
+authors = [{ name = "Nuno Monteiro" }]
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
   "alembic>=1.16",
   "anyio>=4.8",
@@ -74,8 +75,8 @@ exclude_dirs = [".venv", ".devops", "build", "dist", "tests", "scripts", "docs",
 [tool.vulture]
 min_confidence = 60
 ignore_decorators = ["@app.*", "@hdr_app.*", "@pytest.fixture*"]
-# Names that a framework reads: Alembic revisions, pytest hooks, the uvicorn factory, ORM columns, and
-# fields of response models.
+# Names that a framework reads: Alembic revisions, pytest hooks, HTTP handlers, the uvicorn
+# factory, ORM columns, and fields of response models.
 ignore_names = [
   "after_id",
   "base_*",
@@ -86,6 +87,7 @@ ignore_names = [
   "created_at",
   "depends_on",
   "deviation_count",
+  "do_GET",
   "down_revision",
   "findings_count",
   "guardrail",

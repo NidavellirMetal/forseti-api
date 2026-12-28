@@ -72,6 +72,17 @@ Forseti does not read `X-Forwarded-Proto`. Keep `FORSETI_COOKIE_SECURE=true`, wh
 
 The runtime image runs as numeric UID/GID `10001:10001` with `--read-only` root filesystem (`tmpfs` at `/tmp`), `--cap-drop ALL`, `no-new-privileges:true`, and an HTTP `HEALTHCHECK` against `http://127.0.0.1:8000/api/v1/healthz`. Application files belong to root. At container startup `forseti serve` runs the migrations under a PostgreSQL advisory lock before it starts `uvicorn`.
 
+## Build with a private web release
+
+The image build downloads the `forseti-web` release that `web.lock` pins, and checks its SHA-256. A public release needs no token. For a private one, pass a token as a BuildKit secret:
+
+```bash
+export FORSETI_WEB_READ_TOKEN=...   # fine-grained token: forseti-web only, Contents read-only
+docker build --secret id=gh_token,env=FORSETI_WEB_READ_TOKEN .
+```
+
+The secret is mounted for that one build step. Do not pass it as a build argument or an environment variable, because both stay in the image. In GitHub Actions, store it as the repository secret `FORSETI_WEB_READ_TOKEN`. Dependabot runs need their own copy under the Dependabot secrets.
+
 ## Backup and Restore (`pgdata` Volume)
 
 `compose.yaml` persists PostgreSQL state in the named volume `pgdata`. Back up and restore using `pg_dump` / `pg_restore` against the running `db` service:
@@ -95,4 +106,4 @@ Set `FORSETI_TEST_DB_PORT` or `FORSETI_HOST_PORT` when ports 54330 or 8000 are a
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Security reporting: [`SECURITY.md`](SECURITY.md).
+Proprietary — All Rights Reserved. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Security reporting: [`SECURITY.md`](SECURITY.md).
