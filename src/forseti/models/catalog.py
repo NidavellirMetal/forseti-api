@@ -93,7 +93,8 @@ class Guardrail(Base):
         Computed(
             "setweight(to_tsvector('english', coalesce(gid, '')), 'A') || "
             "setweight(to_tsvector('english', coalesce(section, '')), 'B') || "
-            "setweight(to_tsvector('english', coalesce(text, '')), 'C')",
+            "setweight(to_tsvector('english', coalesce(text, '')), 'C') || "
+            "setweight(to_tsvector('english', coalesce(rationale, '')), 'D')",
             persisted=True,
         ),
     )

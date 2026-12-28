@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_OIDC_JWKS_URL = "https://token.actions.githubusercontent.com/.well-known/jwks"
 DEFAULT_OIDC_ISSUER = "https://token.actions.githubusercontent.com"
+DEFAULT_ALLOWED_OWNERS = "pirlruc,NidavellirMetal,NjordLabs,MidgardApps"
 DEFAULT_PUBLIC_PATHS = "POST:/api/v1/reports,GET:/api/v1/healthz"
 _BARE_PATH_DEFAULT_METHODS: dict[str, str] = {
     "/api/v1/reports": "POST",
@@ -34,6 +35,22 @@ def normalize_path(path: str) -> str:
     return normalized
 
 
+def normalize_host(value: str) -> str:
+    """Reduce a Host header value to a lowercase name without port or trailing dot.
+
+    Args:
+        value: `name`, `name:port`, or `[ipv6]:port`.
+
+    Returns:
+        Comparable host name.
+    """
+    host = value.strip().lower()
+    name, _, port = host.rpartition(":")
+    if name and port.isdecimal():
+        host = name
+    return host.rstrip(".")
+
+
 class Settings(BaseSettings):
     """Runtime settings for the Forseti API service."""
 
@@ -49,15 +66,15 @@ class Settings(BaseSettings):
     )
     oidc_audience: str = Field(default="")
     oidc_jwks_url: str = Field(default=DEFAULT_OIDC_JWKS_URL)
-    allowed_owners: str = Field(default="pirlruc")
+    allowed_owners: str = Field(default=DEFAULT_ALLOWED_OWNERS)
     public_paths: str = Field(default=DEFAULT_PUBLIC_PATHS)
+    public_hosts: str = Field(default="")
     guardrails_token: str = Field(default="")
     guardrails_repo: str = Field(default="pirlruc/guardrails")
     guardrails_api_base: str = Field(default="https://api.github.com")
     session_secret: str = Field(default="")
     session_ttl_hours: int = Field(default=24)
     cookie_secure: bool = Field(default=True)
-    trusted_proxy: bool = Field(default=False)
     trusted_proxies: str = Field(default="")
     web_root: str = Field(default="/app/web")
     ip_rate_limit_per_min: int = Field(default=60)
@@ -92,6 +109,15 @@ class Settings(BaseSettings):
                 method = _BARE_PATH_DEFAULT_METHODS.get(norm, "GET")
                 routes.add((method, norm))
         return frozenset(routes)
+
+    def public_host_set(self) -> frozenset[str]:
+        """Parse the host names whose requests may reach only the public paths.
+
+        Returns:
+            Normalized host names.
+        """
+        names = (normalize_host(item) for item in self.public_hosts.split(","))
+        return frozenset(name for name in names if name)
 
     def trusted_proxy_networks(self) -> tuple[IPv4Network | IPv6Network, ...]:
         """Parse the addresses and CIDR ranges allowed to forward client IPs.

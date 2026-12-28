@@ -7,8 +7,7 @@ from datetime import date, timedelta
 from hypothesis import given
 from hypothesis import strategies as st
 
-from forseti.guardrails.importer import semver_sort_key
-from forseti.guardrails.search import decode_search_cursor, encode_search_cursor
+from forseti.guardrails.search import SearchCursor, decode_search_cursor, encode_search_cursor
 from forseti.reports.cursor import (
     DeviationCursor,
     decode_deviation_cursor,
@@ -21,6 +20,7 @@ from forseti.reports.findings import (
     compute_findings,
     serialize_threshold_value,
 )
+from forseti.semver import semver_sort_key
 
 
 @given(days_offset=st.integers(min_value=-365, max_value=365), epic=st.sampled_from(["E-1", "   "]))
@@ -90,8 +90,9 @@ def test_property_catalog_findings(deprecated: bool, known: bool, org_default: s
 )
 def test_property_search_cursor_roundtrip(rank: float, gid: str) -> None:
     """Verify opaque search cursor encoding roundtrips losslessly to 8 decimals."""
-    dec_rank, dec_gid = decode_search_cursor(encode_search_cursor(rank, gid))
-    assert dec_gid == gid and abs(dec_rank - round(rank, 8)) < 1e-9
+    decoded = decode_search_cursor(encode_search_cursor(SearchCursor(rank, gid, 7)))
+    assert decoded.gid == gid and abs(decoded.rank - round(rank, 8)) < 1e-9
+    assert decoded.version_id == 7
 
 
 @given(row_id=st.integers(min_value=1, max_value=1_000_000_000))

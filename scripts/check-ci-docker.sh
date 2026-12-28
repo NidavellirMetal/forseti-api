@@ -17,6 +17,9 @@ docker run --rm -v "${ROOT}:/work" -w /work "${CI_LINT_IMAGE}" sh -eu -c '
   hadolint --failure-threshold warning Dockerfile
   zizmor --offline .github/workflows
   gitleaks dir --no-banner --redact --verbose .
+  semgrep scan --metrics=off --quiet --error --config p/default --config p/python \
+    --config p/dockerfile --config p/github-actions \
+    src tests scripts migrations Dockerfile .github/workflows
 '
 
 if docker image inspect forseti:local >/dev/null 2>&1; then

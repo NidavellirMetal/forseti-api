@@ -2,7 +2,7 @@
 
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](issues.yml). Do not copy it here.
 
-*Last updated: 2026-12-27 — `FRS-API-004`.*
+*Last updated: 2026-12-28 — `FRS-API-004`.*
 
 **Last agent focus:** `FRS-API-004` roles, bounded downloads, login limits, and correct reports (`v0.4.0`).
 
@@ -49,6 +49,10 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Known pitfalls
 
+- Mutation tests (`uv run mutmut run --max-children 6`, about 30 seconds) cover the modules in `[tool.mutmut]`. `tests/conftest.py` marks every test that uses PostgreSQL, and the mutation run leaves those out. Delete `mutants/` afterwards, because mypy and pylint also read it. The floor is copied to `.github/config/mutation-profile.yml`, because CI cannot read the private guardrails submodule.
+- `Response.json()` returns `Any`. Use `json_of()` from `tests/support.py`, or the density gate fails.
+- Login and rate limits live in the memory of one process. Do not add `uvicorn` workers without a shared store.
+- Do not commit `.oasdiff/`. It is a local tool cache.
 - `scripts/check_suppressions.py` and `scripts/lint-doc-links.py` have typed `argparse.Namespace` classes. A scaffold sync overwrites them, and then the mypy density gate fails. Restore the classes.
 - The migration round trip starts from the last release tag. `tests/fixtures/migration-seed.sql` uses the schema of that release, so update it after a release that changes a table.
 - CI lints the whole repository with `pylint .`. Import test helpers as `tests.conftest` and `tests.support`, because bare names fail there. An extra `sys.path` entry in `pyproject.toml` makes pylint stop with a fatal error and no score.
@@ -67,4 +71,4 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 - Finish `FRS-API-004`, and then bundle the next `forseti-web` release.
 
-*Last updated: 2026-12-27 — `FRS-API-004`.*
+*Last updated: 2026-12-28 — `FRS-API-004`.*

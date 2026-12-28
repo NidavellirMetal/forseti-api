@@ -5,5 +5,5 @@ services:
       POSTGRES_PASSWORD: smoke-test-password-only
   api:
     environment:
-      FORSETI_DATABASE_URL: postgresql+psycopg://forseti:smoke-test-password-only@db:5432/forseti
+      PGPASSWORD: smoke-test-password-only
       FORSETI_SESSION_SECRET: smoke-test-session-secret-at-least-32-bytes-long

@@ -46,15 +46,17 @@ services:
         condition: service_healthy
     environment:
       FORSETI_ENV: ${FORSETI_ENV:-production}
-      FORSETI_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-forseti}:${POSTGRES_PASSWORD:-}@db:5432/${POSTGRES_DB:-forseti}
+      FORSETI_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-forseti}@db:5432/${POSTGRES_DB:-forseti}
+      # Not in the URL, so a password may contain any character.
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
       FORSETI_OIDC_AUDIENCE: ${FORSETI_OIDC_AUDIENCE:-https://forseti-ingest.example.invalid}
-      FORSETI_ALLOWED_OWNERS: ${FORSETI_ALLOWED_OWNERS:-pirlruc}
+      FORSETI_ALLOWED_OWNERS: ${FORSETI_ALLOWED_OWNERS:-pirlruc,NidavellirMetal,NjordLabs,MidgardApps}
       FORSETI_PUBLIC_PATHS: ${FORSETI_PUBLIC_PATHS:-POST:/api/v1/reports,GET:/api/v1/healthz}
+      FORSETI_PUBLIC_HOSTS: ${FORSETI_PUBLIC_HOSTS:-}
       FORSETI_SESSION_SECRET: ${FORSETI_SESSION_SECRET:-}
       FORSETI_COOKIE_SECURE: ${FORSETI_COOKIE_SECURE:-true}
-      FORSETI_TRUSTED_PROXY: ${FORSETI_TRUSTED_PROXY:-false}
       FORSETI_TRUSTED_PROXIES: ${FORSETI_TRUSTED_PROXIES:-}
-      FORSETI_GUARDRAILS_REPO: ${FORSETI_GUARDRAILS_REPO:-pirlruc/guardrails}
+      FORSETI_GUARDRAILS_REPO: ${FORSETI_GUARDRAILS_REPO-pirlruc/guardrails}
       FORSETI_GUARDRAILS_TOKEN:
     networks:
       - data
@@ -80,7 +82,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    command: ["tunnel", "--no-autoupdate", "run"]
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "run"]
     environment:
       TUNNEL_TOKEN:
     networks:
@@ -89,7 +91,7 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "cloudflared", "version"]
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
       interval: 30s
       timeout: 5s
       retries: 3

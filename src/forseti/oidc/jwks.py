@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 
 import httpx2
 from jwt import PyJWK
@@ -49,6 +50,14 @@ def _parse_jwk_entries(raw_keys: list[object]) -> dict[str, PyJWK]:
     return parsed
 
 
+@dataclass(frozen=True)
+class _KeySet:
+    """Keys of one download. Replaced as a whole, so readers need no lock."""
+
+    keys: dict[str, PyJWK] = field(default_factory=dict)
+    fetched_at: float = float("-inf")
+
+
 class JwksCache:
     """Thread-safe in-process JWKS cache backed by httpx2."""
 
@@ -66,9 +75,8 @@ class JwksCache:
         self._cooldown = refresh_cooldown_seconds
         self._monotonic = monotonic
         self._transport = transport
-        self._lock = threading.Lock()
-        self._keys: dict[str, PyJWK] = {}
-        self._fetched_at: float | None = None
+        self._refreshing = threading.Lock()
+        self._current = _KeySet()
         self._attempted_at: float | None = None
         self._failure: JwksUnavailableError | None = None
 
@@ -105,6 +113,8 @@ class JwksCache:
     def _refresh(self) -> None:
         """Replace the key set unless the last attempt is inside the cooldown.
 
+        Only the holder of the refresh lock may call this.
+
         A failure keeps the previous keys and is remembered for the cooldown.
         """
         now = self._monotonic()
@@ -112,22 +122,11 @@ class JwksCache:
             return
         self._attempted_at = now
         try:
-            self._keys = self._download()
+            self._current = _KeySet(self._download(), now)
         except JwksUnavailableError as exc:
             self._failure = exc
             return
-        self._fetched_at = now
         self._failure = None
-
-    def _age(self) -> float:
-        """Return seconds since the last successful fetch.
-
-        Returns:
-            Age in seconds, or infinity when nothing was fetched yet.
-        """
-        if self._fetched_at is None:
-            return float("inf")
-        return self._monotonic() - self._fetched_at
 
     def _cached(self, kid: str, max_age: float) -> PyJWK | None:
         """Look up a key when the cached set is young enough.
@@ -139,7 +138,10 @@ class JwksCache:
         Returns:
             Matching key or None.
         """
-        return self._keys.get(kid) if self._age() < max_age else None
+        current = self._current
+        if self._monotonic() - current.fetched_at >= max_age:
+            return None
+        return current.keys.get(kid)
 
     def get_signing_key(self, kid: str) -> PyJWK:
         """Look up a signing key by kid, refreshing on expiry or a miss if allowed.
@@ -157,15 +159,19 @@ class JwksCache:
         found = self._cached(kid, self._ttl)
         if found is not None:
             return found
-        with self._lock:
-            found = self._cached(kid, self._ttl)
-            if found is not None:
-                return found
-            self._refresh()
-            found = self._cached(kid, self._ttl + _MAX_STALE_SECONDS)
-            failure = self._failure
+        # Nobody waits for a download while an expired key can still be used.
+        usable_age = self._ttl + _MAX_STALE_SECONDS
+        may_wait = self._cached(kid, usable_age) is None
+        if self._refreshing.acquire(blocking=may_wait):
+            try:
+                if self._cached(kid, self._ttl) is None:
+                    self._refresh()
+            finally:
+                self._refreshing.release()
+        found = self._cached(kid, usable_age)
         if found is not None:
             return found
+        failure = self._failure
         if failure is not None:
             raise JwksUnavailableError(str(failure)) from failure
         raise JwksError("unknown_kid")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -14,7 +15,7 @@ from forseti import __version__
 from forseti.auth.gate import SecurityHeadersMiddleware, TunnelScopeGate
 from forseti.auth.routes import build_auth_router
 from forseti.auth.service import LoginDeps, utc_now
-from forseti.auth.startup import check_runtime
+from forseti.auth.startup import check_runtime, warn_removed_settings
 from forseti.auth.throttle import LoginThrottle
 from forseti.db import create_db_engine, make_session_factory
 from forseti.error_handlers import install_error_handlers
@@ -110,8 +111,9 @@ def create_app(
         redoc_url=None,
     )
     install_error_handlers(app)
-    app.add_middleware(SecurityHeadersMiddleware)
+    # The last one added runs first, so refusals of the gate carry the headers too.
     app.add_middleware(TunnelScopeGate, settings=cfg)
+    app.add_middleware(SecurityHeadersMiddleware, hsts=cfg.cookie_secure)
 
     app.include_router(build_health_router(cfg, db_engine))
     app.include_router(build_auth_router(cfg, login_deps, session_factory))
@@ -137,4 +139,6 @@ def create_runtime_app() -> FastAPI:
     Returns:
         Configured production FastAPI application.
     """
-    return create_app()
+    app = create_app()
+    warn_removed_settings(os.environ)
+    return app

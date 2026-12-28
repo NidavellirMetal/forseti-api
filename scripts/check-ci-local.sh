@@ -176,11 +176,19 @@ UPGRADE_COMMAND="${MIGRATION} upgrade" DOWNGRADE_COMMAND="${MIGRATION} downgrade
 	REVISION_COMMAND="${MIGRATION} revision" \
 	python3 "${TMP_DIR}/commondevops/scripts/migration_roundtrip.py"
 
+# The mutation floor is a copy, because CI cannot read the private submodule (PY-TEST-005).
+floor="$(sed -n 's/^mutation_score_min: *\([0-9]*\).*/\1/p' docs/guardrails/python/profile.thresholds.yml)"
+used="$(sed -n 's/^mutation_score_min: *\([0-9]*\).*/\1/p' .github/config/mutation-profile.yml)"
+if [ -z "${floor}" ] || [ "${floor}" != "${used}" ]; then
+	echo "error: mutation floor ${used:-missing} differs from the profile ${floor:-missing}" >&2
+	exit 1
+fi
+
 uv run python scripts/lint-doc-links.py
 uv run python scripts/validate-yaml.py \
 	.syft.yaml compose.yaml compose.smoke.yaml docker-compose.test.yml docker-compose.dast.yml \
 	container-structure-test.yaml docs/issues.yml docs/guardrail-deviations.yml \
-	docs/issues-sync-targets.yml .github/dependabot.yml \
+	docs/issues-sync-targets.yml .github/dependabot.yml .github/config/mutation-profile.yml \
 	.github/workflows/*.yml
 uv run python .github/scaffold/scripts/check-reusable-callers.py .github/workflows/*.yml
 uv run python scripts/check_suppressions.py --base origin/main

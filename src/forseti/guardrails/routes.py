@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
-from forseti.auth.gate import authenticate_request, require_auth_and_csrf
+from forseti.auth.gate import authenticate_request, require_admin_and_csrf
 from forseti.errors import coded, json_model, json_model_list
 from forseti.guardrails.fetcher import fetch_and_import_release
 from forseti.guardrails.importer import ImportErrorDetail, ImportResult, import_index_bytes
@@ -108,12 +108,6 @@ class _GuardrailsController:
         Returns:
             GuardrailSearchPage JSON response.
         """
-        decoded_cursor: tuple[float, str] | None = None
-        if params.cursor is not None:
-            try:
-                decoded_cursor = decode_search_cursor(params.cursor)
-            except ValueError:
-                return coded("invalid_cursor")
         filters = SearchFilters(
             q=params.q,
             pack=params.pack,
@@ -126,7 +120,16 @@ class _GuardrailsController:
         with self._sessions() as db:
             if authenticate_request(request, db, self._settings) is None:
                 return coded("unauthenticated")
-            page = search_guardrails(db, filters, cursor=decoded_cursor, limit=params.limit)
+            try:
+                page = search_guardrails(
+                    db,
+                    filters,
+                    cursor=decode_search_cursor(params.cursor) if params.cursor else None,
+                    limit=params.limit,
+                    source_repo=self._settings.guardrails_repo,
+                )
+            except ValueError:
+                return coded("invalid_cursor")
         return json_model(page, status_code=200)
 
     def get_facets(
@@ -168,7 +171,9 @@ class _GuardrailsController:
         with self._sessions() as db:
             if authenticate_request(request, db, self._settings) is None:
                 return coded("unauthenticated")
-            detail = get_guardrail_detail(db, gid=gid, version_tag=version)
+            detail = get_guardrail_detail(
+                db, gid=gid, version_tag=version, source_repo=self._settings.guardrails_repo
+            )
         if detail is None:
             return coded("not_found")
         return json_model(detail, status_code=200)
@@ -221,7 +226,7 @@ class _GuardrailsController:
         return json_model_list(list(items), status_code=200)
 
     def _refuse_mutation(self, request: Request) -> Response | None:
-        """Check session and CSRF for a mutating request.
+        """Check session, CSRF, and the admin role for a mutating request.
 
         Args:
             request: Incoming request.
@@ -230,7 +235,7 @@ class _GuardrailsController:
             Error response, or None when the caller may proceed.
         """
         with self._sessions() as db:
-            return require_auth_and_csrf(request, db, self._settings)[1]
+            return require_admin_and_csrf(request, db, self._settings)[1]
 
     def _import_bytes(self, raw: bytes) -> ImportResult:
         """Import an index in its own session.
@@ -275,19 +280,18 @@ class _GuardrailsController:
         Returns:
             ImportVersionResponse JSON (201 created or 200 idempotent).
         """
-        with self._sessions() as db:
-            _, err = require_auth_and_csrf(request, db, self._settings)
-            if err is not None:
-                return err
-            try:
-                result = fetch_and_import_release(
-                    db,
-                    tag=body.tag,
-                    settings=self._settings,
-                    transport=self._transport,
-                )
-            except ImportErrorDetail as exc:
-                return coded(exc.code, detail=exc.detail)
+        refusal = self._refuse_mutation(request)
+        if refusal is not None:
+            return refusal
+        try:
+            result = fetch_and_import_release(
+                self._sessions,
+                tag=body.tag,
+                settings=self._settings,
+                transport=self._transport,
+            )
+        except ImportErrorDetail as exc:
+            return coded(exc.code, detail=exc.detail)
         return _import_response(result)
 
 

@@ -5,10 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from forseti.auth.passwords import hash_password, password_matches
@@ -18,6 +19,9 @@ from forseti.models import LoginAttempt, SessionRow, User
 from forseti.settings import Settings
 
 _ATTEMPT_RETENTION = timedelta(days=90)
+_LAST_SEEN_INTERVAL = timedelta(minutes=5)
+
+Role = Literal["admin", "viewer"]
 
 
 class UserView(BaseModel):
@@ -26,6 +30,26 @@ class UserView(BaseModel):
     id: str
     username: str
     display_name: str
+    role: Role
+
+
+def role_of(value: str) -> Role:
+    """Narrow a role name to a known role.
+
+    Args:
+        value: Role name from the database or the command line.
+
+    Returns:
+        The same role.
+
+    Raises:
+        ValueError: When the role does not exist.
+    """
+    if value == "admin":
+        return "admin"
+    if value == "viewer":
+        return "viewer"
+    raise ValueError("role must be admin or viewer")
 
 
 def utc_now() -> datetime:
@@ -50,20 +74,27 @@ def view_of(user: User) -> UserView:
         id=str(user.id),
         username=user.username,
         display_name=user.display_name,
+        role=role_of(user.role),
     )
 
 
 def find_user(db: Session, username: str) -> User | None:
-    """Look up a user by exact username.
+    """Look up a user by exact username, or by the only name that differs in case.
 
     Args:
         db: Active database session.
         username: Account username.
 
     Returns:
-        Matching User row or None.
+        Matching User row, or None when no name or several names match.
     """
-    return db.scalar(select(User).where(User.username == username))
+    exact = db.scalar(select(User).where(User.username == username))
+    if exact is not None:
+        return exact
+    similar = db.scalars(
+        select(User).where(func.lower(User.username) == func.lower(username)).limit(2)
+    ).all()
+    return similar[0] if len(similar) == 1 else None
 
 
 def create_user(
@@ -72,6 +103,7 @@ def create_user(
     username: str,
     display_name: str,
     password: str,
+    role: Role = "viewer",
     now: datetime | None = None,
 ) -> UserView:
     """Create a new local user with an Argon2id password hash.
@@ -81,20 +113,59 @@ def create_user(
         username: Unique login username.
         display_name: Human display name.
         password: Plaintext password (min 12 chars).
+        role: `admin` may import catalogs, `viewer` may only read.
         now: Optional timestamp override.
 
     Returns:
         Public UserView of the newly created user.
+
+    Raises:
+        ValueError: When the name is taken, or differs from another one only in case.
     """
+    taken = select(User.username).where(func.lower(User.username) == func.lower(username))
+    if db.scalars(taken.limit(1)).first() is not None:
+        raise ValueError("username is already taken")
     user = User(
         id=uuid4(),
         username=username,
         display_name=display_name,
         password_hash=hash_password(password),
+        role=role,
         disabled_at=None,
         created_at=now or utc_now(),
     )
     db.add(user)
+    db.commit()
+    return view_of(user)
+
+
+def set_user_role(db: Session, *, username: str, role: Role) -> UserView:
+    """Change the role of an account and keep at least one active admin.
+
+    Args:
+        db: Active database session.
+        username: Account username.
+        role: New role.
+
+    Returns:
+        Public UserView of the changed account.
+
+    Raises:
+        ValueError: When the account is missing, or is the last active admin.
+    """
+    # The rows stay locked until the commit, so two demotions cannot pass together.
+    admins = db.scalars(
+        select(User)
+        .where(User.role == "admin", User.disabled_at.is_(None))
+        .order_by(User.id)
+        .with_for_update()
+    ).all()
+    user = find_user(db, username)
+    if user is None:
+        raise ValueError("no such user")
+    if role != "admin" and [admin.id for admin in admins] == [user.id]:
+        raise ValueError("the last active admin must keep its role")
+    user.role = role
     db.commit()
     return view_of(user)
 
@@ -157,8 +228,9 @@ def resolve_user(
     if user is None or user.disabled_at is not None:
         return None
     csrf_hash = row.csrf_hash
-    row.last_seen_at = now
-    db.commit()
+    if now - row.last_seen_at >= _LAST_SEEN_INTERVAL:
+        row.last_seen_at = now
+        db.commit()
     return view_of(user), csrf_hash
 
 
@@ -243,7 +315,7 @@ def _handle_bad_credentials(
         Error code (`locked` or `invalid_credentials`).
     """
     _record_attempt(db, username=username, ip=ip, succeeded=False, attempted_at=deps.now())
-    if deps.throttle.record_failure(username) is not None:
+    if deps.throttle.record_failure(username, ip) is not None:
         return "locked"
     return "invalid_credentials"
 
@@ -270,7 +342,7 @@ def attempt_login(
     """
     now = deps.now()
     # Unknown usernames lock too, so the response never reveals which accounts exist.
-    if deps.throttle.locked_until(username) is not None:
+    if deps.throttle.locked_until(username, ip) is not None:
         return "locked"
     if deps.throttle.ip_blocked(ip):
         return "rate_limited"
@@ -282,7 +354,7 @@ def attempt_login(
     if user.disabled_at is not None:
         _record_attempt(db, username=username, ip=ip, succeeded=False, attempted_at=now)
         return "disabled"
-    deps.throttle.clear(user.username)
+    deps.throttle.clear(username, ip)
     _record_attempt(db, username=username, ip=ip, succeeded=True, attempted_at=now)
     raw_session, raw_csrf = open_session(db, deps.settings, user, now)
     return view_of(user), raw_session, raw_csrf

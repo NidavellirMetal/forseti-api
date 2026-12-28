@@ -12,6 +12,7 @@ from forseti.settings import Settings
 
 _PUBLIC_PATHS = frozenset({"/api/v1/auth/login", "/api/v1/healthz", "/api/v1/readyz"})
 _INGEST_PATH = "/api/v1/reports"
+_LOGOUT_PATH = "/api/v1/auth/logout"
 # These routes always required credentials, but the document did not say so. Adding the
 # standard `security` field now counts as a breaking change in the APP-HTTP-004 gate, so
 # the requirement is stated in an extension until a release may carry that change.
@@ -86,6 +87,32 @@ def _operations(doc: dict[str, object]) -> Iterator[tuple[str, str, dict[str, ob
             yield method, path, _as_object(operation)
 
 
+def _declare_credentials(
+    method: str, path: str, operation: dict[str, object], responses: dict[str, object]
+) -> None:
+    """Name the credentials of one protected route and its 401 and 403 responses.
+
+    Args:
+        method: HTTP method in lower case.
+        path: Route path.
+        operation: Operation, changed in place.
+        responses: Responses of the operation, changed in place.
+    """
+    responses["401"] = _problem_response("Missing or invalid credentials.")
+    if path == _INGEST_PATH:
+        operation[REQUIRED_SCHEMES] = ["githubOidc"]
+        responses["403"] = _problem_response("Repository or ref is not permitted.")
+    elif method == "post":
+        operation[REQUIRED_SCHEMES] = ["sessionCookie", "csrfHeader"]
+        responses["403"] = _problem_response(
+            "Invalid CSRF token."
+            if path == _LOGOUT_PATH
+            else "Invalid CSRF token, or the account is not an admin."
+        )
+    else:
+        operation[REQUIRED_SCHEMES] = ["sessionCookie"]
+
+
 def _declare_security(doc: dict[str, object]) -> None:
     """Add security schemes and 401/403 responses to a document.
 
@@ -102,22 +129,11 @@ def _declare_security(doc: dict[str, object]) -> None:
         node.pop("$defs", None)
         schemas[model.__name__] = node
     for method, path, operation in _operations(doc):
-        if "422" in _as_object(operation["responses"]):
-            _as_object(operation["responses"])["422"] = _problem_response(
-                "Invalid request.", "ValidationProblem"
-            )
-        if path in _PUBLIC_PATHS:
-            continue
         responses = _as_object(operation["responses"])
-        responses["401"] = _problem_response("Missing or invalid credentials.")
-        if path == _INGEST_PATH:
-            operation[REQUIRED_SCHEMES] = ["githubOidc"]
-            responses["403"] = _problem_response("Repository or ref is not permitted.")
-        elif method == "post":
-            operation[REQUIRED_SCHEMES] = ["sessionCookie", "csrfHeader"]
-            responses["403"] = _problem_response("Invalid CSRF token.")
-        else:
-            operation[REQUIRED_SCHEMES] = ["sessionCookie"]
+        if "422" in responses:
+            responses["422"] = _problem_response("Invalid request.", "ValidationProblem")
+        if path not in _PUBLIC_PATHS:
+            _declare_credentials(method, path, operation, responses)
 
 
 def build_document() -> dict[str, object]:
@@ -134,7 +150,6 @@ def build_document() -> dict[str, object]:
         oidc_audience="https://forseti.example.invalid",
         session_secret="0" * 32,
         cookie_secure=False,
-        trusted_proxy=False,
     )
     dummy_engine = create_engine(dummy_settings.database_url, future=True)
     try:

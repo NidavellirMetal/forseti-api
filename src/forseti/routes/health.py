@@ -78,5 +78,6 @@ def build_health_router(settings: Settings, engine: Engine) -> APIRouter:
     ctrl = _HealthController(settings, engine)
     router = APIRouter(prefix="/api/v1", tags=["health"])
     router.add_api_route("/healthz", ctrl.healthz, methods=["GET"], response_model=HealthResponse)
+    router.add_api_route("/healthz", ctrl.healthz, methods=["HEAD"], include_in_schema=False)
     router.add_api_route("/readyz", ctrl.readyz, methods=["GET"], response_model=ReadyResponse)
     return router

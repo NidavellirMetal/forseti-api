@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import json
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from sqlalchemy import ColumnElement, UnaryExpression
@@ -101,3 +101,76 @@ def order_columns(
     if sort == "review_desc":
         return (view.review.desc(), view.id.asc())
     return (view.id.asc(),)
+
+
+@dataclass(frozen=True)
+class ReportCursor:
+    """Position of the last served report in a history sorted newest first."""
+
+    received_at: datetime
+    row_id: int
+
+
+def encode_report_cursor(cursor: ReportCursor) -> str:
+    """Encode a history position into an opaque URL-safe cursor.
+
+    Args:
+        cursor: Position of the last returned report.
+
+    Returns:
+        Base64 URL-safe cursor string.
+    """
+    body = {"t": cursor.received_at.isoformat(), "id": cursor.row_id}
+    return base64.urlsafe_b64encode(json.dumps(body).encode("utf-8")).decode("ascii")
+
+
+def decode_report_cursor(raw: str) -> ReportCursor:
+    """Decode a history cursor.
+
+    Args:
+        raw: Base64 URL-safe cursor string.
+
+    Returns:
+        Decoded position.
+
+    Raises:
+        ValueError: When the cursor is malformed.
+    """
+    parsed = decode_cursor_object(raw)
+    row_id = parsed.get("id")
+    if type(row_id) is not int or not 0 <= row_id <= MAX_ROW_ID:
+        raise ValueError("invalid_cursor")
+    received_at = datetime.fromisoformat(str(parsed.get("t")))
+    if received_at.tzinfo is None:
+        raise ValueError("invalid_cursor")
+    return ReportCursor(received_at=received_at, row_id=row_id)
+
+
+def encode_name_cursor(name: str) -> str:
+    """Encode the last served repository name into an opaque URL-safe cursor.
+
+    Args:
+        name: Repository full name.
+
+    Returns:
+        Base64 URL-safe cursor string.
+    """
+    return base64.urlsafe_b64encode(json.dumps({"n": name}).encode("utf-8")).decode("ascii")
+
+
+def decode_name_cursor(raw: str) -> str:
+    """Decode a repository list cursor.
+
+    Args:
+        raw: Base64 URL-safe cursor string.
+
+    Returns:
+        Repository full name.
+
+    Raises:
+        ValueError: When the cursor is malformed.
+    """
+    name = decode_cursor_object(raw).get("n")
+    if not isinstance(name, str) or not name:
+        raise ValueError("invalid_cursor")
+    return name

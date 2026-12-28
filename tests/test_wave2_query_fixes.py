@@ -13,15 +13,15 @@ from sqlalchemy import Engine
 from forseti.app import create_app
 from forseti.db import make_session_factory
 from forseti.guardrails.importer import import_index_bytes
-from forseti.guardrails.search import _semver_sort_key
 from forseti.models import Repo
+from forseti.reports.history import list_repo_reports
 from forseti.reports.queries import (
     DeviationFilter,
     get_report_diff,
-    list_repo_reports,
     list_repos,
     query_current_deviations,
 )
+from forseti.semver import semver_sort_key
 from tests.conftest import (
     MutableJwksHandler,
     OidcKeyPair,
@@ -168,9 +168,9 @@ def test_canonical_idempotency_dynamic_findings_and_cross_repo_diff(
 
 def test_empty_repos_list_and_semver_fallback(clean_db: Engine) -> None:
     """Cover empty repos list and semver fallback."""
-    assert _semver_sort_key("non-semver") == (0, 0, 0, 0, 0, "non-semver")
+    assert semver_sort_key("non-semver") == (0, 0, 0, 0, 0, (), "non-semver")
     with make_session_factory(clean_db)() as db:
-        assert list_repos(db) == []
+        assert list_repos(db) == ([], None)
         db.add(
             Repo(
                 full_name="pirlruc/empty-repo-check",
@@ -179,7 +179,7 @@ def test_empty_repos_list_and_semver_fallback(clean_db: Engine) -> None:
             )
         )
         db.commit()
-        assert list_repo_reports(db, "pirlruc/empty-repo-check") == []
+        assert list_repo_reports(db, "pirlruc/empty-repo-check") == ([], None)
 
 
 def test_finding_filters_and_review_desc_sort(
@@ -206,7 +206,7 @@ def test_finding_filters_and_review_desc_sort(
     with make_session_factory(clean_db)() as db:
         reports = list_repo_reports(db, "pirlruc/empty-repo")
         assert reports is not None
-        assert len(reports) == 1
+        assert len(reports[0]) == 1
         assert query_current_deviations(db, DeviationFilter(finding="review_expired")).total == 0
         assert (
             query_current_deviations(

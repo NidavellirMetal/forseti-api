@@ -10,8 +10,9 @@ from forseti.db import make_session_factory
 from forseti.guardrails.importer import import_index_bytes
 from forseti.guardrails.search import SearchFilters, compute_facets, get_guardrail_detail
 from forseti.models import Deviation, Repo
+from forseti.reports.history import list_repo_reports
 from forseti.reports.ingest import ingest_report
-from forseti.reports.queries import get_repo_by_name, get_report_diff, list_repo_reports
+from forseti.reports.queries import get_repo_by_name, get_report_diff
 from tests.support import make_claims, make_deviation, make_payload
 
 
@@ -66,4 +67,4 @@ def test_reused_repository_name_resolves_to_latest(clean_db: Engine) -> None:
         db.commit()
         found = get_repo_by_name(db, "pirlruc/reused")
         assert found is not None and found.github_repository_id == "3"
-        assert list_repo_reports(db, "pirlruc/reused") == []
+        assert list_repo_reports(db, "pirlruc/reused") == ([], None)

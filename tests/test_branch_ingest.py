@@ -102,7 +102,7 @@ def test_ingest_details_and_malformed_deviations(clean_db: Engine) -> None:
         )
 
     hdr_app = FastAPI()
-    hdr_app.add_middleware(SecurityHeadersMiddleware)
+    hdr_app.add_middleware(SecurityHeadersMiddleware, hsts=True)
 
     @hdr_app.get("/api/v1/pre")
     def _pre() -> Response:

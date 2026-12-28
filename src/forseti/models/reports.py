@@ -1,4 +1,4 @@
-"""ORM models for tracked repos, tag reports, deviations, and current_deviations view."""
+"""ORM models for tracked repos, tag reports, and deviations."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from forseti.models.base import Base, ViewBase
+from forseti.models.base import Base
 
 
 class Repo(Base):
@@ -75,31 +75,6 @@ class Deviation(Base):
         ForeignKey("reports.id", ondelete="CASCADE"),
         nullable=False,
     )
-    gid: Mapped[str] = mapped_column(Text, nullable=False)
-    key: Mapped[str | None] = mapped_column(Text, nullable=True)
-    org_default: Mapped[str | None] = mapped_column(Text, nullable=True)
-    repo_value: Mapped[str | None] = mapped_column(Text, nullable=True)
-    why: Mapped[str] = mapped_column(Text, nullable=False)
-    owner: Mapped[str] = mapped_column(Text, nullable=False)
-    epic: Mapped[str] = mapped_column(Text, nullable=False)
-    approved_by: Mapped[str | None] = mapped_column(Text, nullable=True)
-    review: Mapped[date] = mapped_column(Date, nullable=False)
-    details: Mapped[str | None] = mapped_column(Text, nullable=True)
-    findings: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
-
-
-class CurrentDeviationView(ViewBase):
-    """Read-only ORM mapping for the current_deviations SQL view."""
-
-    __tablename__ = "current_deviations"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    report_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    repo_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    repo_full_name: Mapped[str] = mapped_column(Text, nullable=False)
-    report_tag: Mapped[str] = mapped_column(Text, nullable=False)
-    report_received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    report_status: Mapped[str] = mapped_column(Text, nullable=False)
     gid: Mapped[str] = mapped_column(Text, nullable=False)
     key: Mapped[str | None] = mapped_column(Text, nullable=True)
     org_default: Mapped[str | None] = mapped_column(Text, nullable=True)

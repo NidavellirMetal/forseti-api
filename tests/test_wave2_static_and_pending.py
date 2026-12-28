@@ -12,9 +12,9 @@ from sqlalchemy import Engine
 from forseti.app import create_app
 from forseti.db import make_session_factory
 from forseti.guardrails.importer import import_index_bytes
+from forseti.reports.history import list_repo_reports
 from forseti.reports.queries import (
     get_report_detail,
-    list_repo_reports,
 )
 from tests.conftest import (
     MutableJwksHandler,
@@ -87,7 +87,7 @@ def test_pending_report_alongside_accepted_report(
         pend_detail = get_report_detail(db, int(json_of(pend_resp)["report_id"]))
         assert pend_detail is not None and pend_detail.guardrails_version_tag is None
         reports_all = list_repo_reports(db, "pirlruc/empty-repo")
-        assert reports_all is not None and len(reports_all) == 2
+        assert reports_all is not None and len(reports_all[0]) == 2
 
 
 def test_pending_only_repo_reports_and_detail(
@@ -120,7 +120,7 @@ def test_pending_only_repo_reports_and_detail(
     assert pend_only_resp.status_code == 202
     with make_session_factory(clean_db)() as db:
         reports_pending_only = list_repo_reports(db, "pirlruc/pending-only-repo")
-        assert reports_pending_only is not None and len(reports_pending_only) == 1
+        assert reports_pending_only is not None and len(reports_pending_only[0]) == 1
 
 
 def test_static_assets_immutable_cache(

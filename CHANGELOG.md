@@ -7,13 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Migrations `0003` and `0004` run at startup. Every existing account becomes an `admin`, because `forseti create-admin` made it. New accounts from `forseti create-user` are viewers.
+- `FORSETI_TRUSTED_PROXY` is removed. Set `FORSETI_TRUSTED_PROXIES` to the addresses of your proxies. Without it, every client behind the proxy shares one address and one rate limit.
+- `FORSETI_ALLOWED_OWNERS` accepts four owners by default. Set it to your own owners.
+- `compose.yaml` passes the database password in `PGPASSWORD` and no longer in the URL.
+
+### Security
+
+- Only an `admin` can import a catalog or fetch a release. A viewer gets 403 `forbidden`.
+- Failed logins count per username and network. Before, anyone who knew a username could lock its owner out.
+- A release download follows redirects only to GitHub hosts, stops at 16 MiB, and ends after 60 seconds. The token goes only to the API host.
+- Only a peer from `FORSETI_TRUSTED_PROXIES` can set the client address.
+- Requests for a host from `FORSETI_PUBLIC_HOSTS` reach only the public paths, also without a Cloudflare header.
+- Responses send `Strict-Transport-Security` when `FORSETI_COOKIE_SECURE` is on.
+- The static file route does not follow symbolic links.
+
 ### Added
 
+- Roles `admin` and `viewer`, and the commands `forseti create-user` and `forseti set-role`.
+- `limit` and `cursor` for `GET /api/v1/repos` and `GET /api/v1/repos/{owner}/{repo}/reports`. The `X-Next-Cursor` header holds the next cursor, and the body stays a list.
+- `source_url` on guardrails. It is null when `FORSETI_GUARDRAILS_REPO` is empty.
+- Search finds words of the rationale.
+- `HEAD /api/v1/healthz`.
 - CI upgrades a database with rows of the last release, and replays the new migrations down and up.
+- A monthly workflow measures the mutation score of the modules that decide without a database. It is 82%, and the floor is 70%.
 - This repository reports its own guardrail deviations on a tag.
 
 ### Changed
 
+- The repository and report lists return at most 500 and 100 entries by default. Use the cursor for more.
+- A session updates its last-seen time at most every five minutes.
 - `commondevops` is pinned to `v6.33.0`, `containerdevops` to `6.27.0`, and `pydevops` to `4.1.0`. The quality job no longer has `actions: write`, and it fails on dead code and on undeclared dependencies.
 - `docs/guardrails` and `.github/scaffold` are `1.23.0`.
 - The release has a CycloneDX and an SPDX SBOM of the source, named `sbom-cdx.json` and `sbom-spdx.json`. They replace `forseti-sbom.cdx.json`.
@@ -22,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A report without a guardrails commit is checked against the latest catalog. Before, it stayed pending.
+- A repository name that moved to another repository is listed once, with the current owner of the name.
+- Release tags sort by SemVer, so `rc.10` is newer than `rc.2`, and a tag may start with `v`.
+- A search cursor from one catalog version is refused in another one. Before, it skipped results.
+- No database session stays open during a release download, and signing keys that are still valid keep working while new ones load.
+- The tunnel health check asks for the connection state. Before, it only printed the version.
 - The scheduled Scorecard and token-audit workflows start. GitHub rejected them, because the caller did not match the reusable workflow. The local checks now compare every caller with its pinned workflow.
 
 ## [0.3.1] - 2026-12-20

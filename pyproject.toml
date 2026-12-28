@@ -50,6 +50,9 @@ dev = [
   "types-PyYAML>=6.0.12",
   "vulture==2.16",
 ]
+mutation = [
+    "mutmut==3.10.0",
+]
 
 [tool.setuptools.package-data]
 forseti = ["py.typed", "schemas/*.json"]
@@ -71,7 +74,7 @@ exclude_dirs = [".venv", ".devops", "build", "dist", "tests", "scripts", "docs",
 [tool.vulture]
 min_confidence = 60
 ignore_decorators = ["@app.*", "@hdr_app.*", "@pytest.fixture*"]
-# Names that a framework reads: Alembic revisions, the uvicorn factory, ORM columns, and
+# Names that a framework reads: Alembic revisions, pytest hooks, the uvicorn factory, ORM columns, and
 # fields of response models.
 ignore_names = [
   "after_id",
@@ -91,6 +94,7 @@ ignore_names = [
   "latest_*",
   "loc",
   "model_config",
+  "pytest_*",
   "revision",
   "target_*",
 ]
@@ -126,6 +130,31 @@ addopts = [
   "--cov-report=term-missing",
 ]
 testpaths = ["tests"]
+markers = ["database: needs PostgreSQL (set by tests/conftest.py)"]
+
+# PY-TEST-005. The modules that decide without a database. Their tests need no PostgreSQL,
+# so mutmut can run them in parallel. The other modules have integration tests only.
+[tool.mutmut]
+source_paths = ["src"]
+only_mutate = [
+  "src/forseti/auth/client_address.py",
+  "src/forseti/auth/passwords.py",
+  "src/forseti/auth/startup.py",
+  "src/forseti/auth/throttle.py",
+  "src/forseti/bounded.py",
+  "src/forseti/guardrails/fetcher.py",
+  "src/forseti/guardrails/release_client.py",
+  "src/forseti/guardrails/source_links.py",
+  "src/forseti/jsonutil.py",
+  "src/forseti/oidc/jwks.py",
+  "src/forseti/oidc/rate_limit.py",
+  "src/forseti/reports/diff.py",
+  "src/forseti/reports/findings.py",
+  "src/forseti/semver.py",
+  "src/forseti/settings.py",
+]
+pytest_add_cli_args = ["-o", "addopts=", "-m", "not database"]
+also_copy = ["alembic.ini", "migrations", "openapi.json", "scripts"]
 
 [tool.coverage.run]
 branch = true

@@ -8,7 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -118,6 +118,8 @@ def _upsert_repo(db: Session, claims: OidcClaims, now: datetime) -> Repo:
 def _purge_expired_jti_batch(db: Session, now: datetime) -> None:
     """Delete up to 50 oidc_jti rows whose tokens can no longer verify.
 
+    Rows that another ingest is deleting are skipped, so two purges never wait for each other.
+
     Args:
         db: Active database session.
         now: Current UTC timestamp.
@@ -125,7 +127,7 @@ def _purge_expired_jti_batch(db: Session, now: datetime) -> None:
     db.execute(
         text(
             "DELETE FROM oidc_jti WHERE jti IN "
-            "(SELECT jti FROM oidc_jti WHERE exp < :cutoff LIMIT 50)"
+            "(SELECT jti FROM oidc_jti WHERE exp < :cutoff LIMIT 50 FOR UPDATE SKIP LOCKED)"
         ),
         {"cutoff": replay_cutoff(now)},
     )
@@ -166,6 +168,21 @@ def _extract_guardrails_commit(payload: dict[str, object]) -> str | None:
         if isinstance(commit, str) and commit.strip():
             return commit.strip()
     return None
+
+
+def _version_for(db: Session, commit: str | None) -> GuardrailVersion | None:
+    """Find the catalog version that judges a report.
+
+    Args:
+        db: Active database session.
+        commit: Pinned guardrails commit, or None when the repository pins none.
+
+    Returns:
+        The version of the commit, or the latest one for a report without a commit.
+    """
+    if commit is None:
+        return db.scalar(select(GuardrailVersion).where(GuardrailVersion.is_latest.is_(True)))
+    return db.scalar(select(GuardrailVersion).where(GuardrailVersion.commit_sha == commit))
 
 
 def _payload_digest(payload: dict[str, object]) -> str:
@@ -280,11 +297,7 @@ def _create_new_report(db: Session, spec: _NewReportInput) -> IngestOutcome:
         IngestOutcome with status 201 or 202.
     """
     gr_commit = _extract_guardrails_commit(spec.payload)
-    version = (
-        db.scalar(select(GuardrailVersion).where(GuardrailVersion.commit_sha == gr_commit))
-        if gr_commit is not None
-        else None
-    )
+    version = _version_for(db, gr_commit)
     catalog = load_catalog_lookup(db, version.id) if version is not None else None
     status = "accepted" if version is not None else "pending_version"
     report = Report(
@@ -394,7 +407,10 @@ def recompute_pending_reports(
     commit_sha: str,
     today: date,
 ) -> int:
-    """Resolve pending_version reports matching commit_sha inside caller's transaction.
+    """Resolve the pending_version reports of a version inside caller's transaction.
+
+    A report without a guardrails commit waits only while the catalog is empty, so the
+    latest version resolves it.
 
     Args:
         db: Active database session (caller owns commit/rollback).
@@ -405,10 +421,16 @@ def recompute_pending_reports(
     Returns:
         Number of reports promoted from pending_version to accepted.
     """
+    latest = select(GuardrailVersion.id).where(
+        GuardrailVersion.id == version_id, GuardrailVersion.is_latest.is_(True)
+    )
     pending = db.scalars(
         select(Report).where(
             Report.status == "pending_version",
-            Report.guardrails_commit == commit_sha,
+            or_(
+                Report.guardrails_commit == commit_sha,
+                and_(Report.guardrails_commit.is_(None), latest.exists()),
+            ),
         )
     ).all()
     if not pending:

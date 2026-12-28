@@ -22,6 +22,10 @@ SECURITY_HEADERS: dict[str, str] = {
     ),
 }
 
+# Browsers keep this per host name, so it is sent only when cookies require HTTPS.
+HSTS_VALUE = "max-age=31536000"
+NEXT_CURSOR_HEADER = "x-next-cursor"
+
 
 class Problem(BaseModel):
     """RFC 9457 problem detail body."""
@@ -93,6 +97,7 @@ _CATALOG: dict[str, tuple[int, str]] = {
     "locked": (429, "Account temporarily locked after repeated failures."),
     "disabled": (403, "Account disabled."),
     "csrf_invalid": (403, "Invalid CSRF token."),
+    "forbidden": (403, "This action needs the admin role."),
     "rate_limited": (429, "Rate limit exceeded."),
     "body_too_large": (413, "Request body exceeds the maximum allowed size."),
     "missing_token": (401, "Missing bearer token."),
@@ -145,12 +150,14 @@ def json_model_list(
     items: list[BaseModel],
     *,
     status_code: int = 200,
+    next_cursor: str | None = None,
 ) -> Response:
     """Serialize a list of Pydantic models to JSON with API security headers.
 
     Args:
         items: Sequence of Pydantic model instances.
         status_code: HTTP status code.
+        next_cursor: Cursor of the next page, sent as a header because the body is a list.
 
     Returns:
         Starlette Response with application/json content type.
@@ -161,6 +168,7 @@ def json_model_list(
             content=payload,
             status_code=status_code,
             media_type="application/json",
+            headers={NEXT_CURSOR_HEADER: next_cursor} if next_cursor is not None else None,
         )
     )
 

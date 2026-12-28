@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -18,8 +17,7 @@ from forseti.jsonutil import loads_object
 from forseti.models import Category, Guardrail, GuardrailVersion, Pack, Threshold
 from forseti.reports.findings import serialize_threshold_value
 from forseti.reports.ingest import recompute_pending_reports
-
-_SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.]+))?$")
+from forseti.semver import semver_sort_key
 
 
 class ImportErrorDetail(RuntimeError):
@@ -29,24 +27,6 @@ class ImportErrorDetail(RuntimeError):
         super().__init__(detail)
         self.code = code
         self.detail = detail
-
-
-def semver_sort_key(tag: str) -> tuple[int, int, int, int, str]:
-    """Build a deterministic ordering key for semantic version tags.
-
-    Args:
-        tag: Version tag string (e.g. `1.21.0` or `0.0.0-synthetic`).
-
-    Returns:
-        Sortable tuple where final releases sort higher than prereleases.
-    """
-    match = _SEMVER_RE.match(tag.strip())
-    if match is None:
-        return (-1, -1, -1, 0, tag)
-    major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
-    prerelease = match.group(4)
-    is_final = 1 if prerelease is None else 0
-    return (major, minor, patch, is_final, prerelease or "")
 
 
 @dataclass(frozen=True)

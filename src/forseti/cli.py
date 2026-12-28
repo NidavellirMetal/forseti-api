@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 
 import uvicorn
 from sqlalchemy import delete
 from sqlalchemy.exc import SQLAlchemyError
 
-from forseti.auth.service import create_user, utc_now
+from forseti.auth.service import Role, create_user, role_of, set_user_role, utc_now
 from forseti.db import create_db_engine, make_session_factory, run_migrations
 from forseti.guardrails.fetcher import fetch_and_import_release
 from forseti.guardrails.importer import import_index_bytes
@@ -56,23 +57,20 @@ def _cmd_serve(settings: Settings) -> int:
     return 0
 
 
-def _parse_admin_flags(args: Sequence[str]) -> tuple[str, str, str]:
-    """Parse --username, --display-name, and optional --password flags.
+def _parse_flags(args: Sequence[str], defaults: Mapping[str, str]) -> dict[str, str]:
+    """Parse `--name value` pairs.
 
     Args:
-        args: CLI arguments following `create-admin`.
+        args: CLI arguments after the subcommand.
+        defaults: Known flags with their default values.
 
     Returns:
-        Tuple `(username, display_name, password)`.
+        Value of every known flag.
 
     Raises:
-        ValueError: When required flags are missing or unknown flags are passed.
+        ValueError: When a flag is unknown, incomplete, or has no value.
     """
-    values: dict[str, str] = {
-        "--username": "",
-        "--display-name": "",
-        "--password": os.environ.get("FORSETI_ADMIN_PASSWORD", ""),
-    }
+    values = dict(defaults)
     idx = 0
     while idx < len(args):
         flag = args[idx]
@@ -80,27 +78,64 @@ def _parse_admin_flags(args: Sequence[str]) -> tuple[str, str, str]:
             raise ValueError(f"Unknown or incomplete flag: {flag}")
         values[flag] = args[idx + 1]
         idx += 2
-    if not all(values.values()):
-        raise ValueError("create-admin requires --username, --display-name, and --password")
-    return values["--username"], values["--display-name"], values["--password"]
+    missing = [flag for flag, value in values.items() if not value]
+    if missing:
+        raise ValueError(f"missing value for {', '.join(missing)}")
+    return values
 
 
-def _cmd_create_admin(settings: Settings, args: Sequence[str]) -> int:
-    """Create a local admin user account.
+def _cmd_create_user(settings: Settings, args: Sequence[str], *, role: Role) -> int:
+    """Create a local user account.
 
     Args:
         settings: Runtime settings.
         args: CLI flags for user creation.
+        role: Role of the new account.
 
     Returns:
         Zero on success.
     """
-    username, display_name, password = _parse_admin_flags(args)
+    flags = _parse_flags(
+        args,
+        {
+            "--username": "",
+            "--display-name": "",
+            "--password": os.environ.get("FORSETI_ADMIN_PASSWORD", ""),
+        },
+    )
     engine = create_db_engine(settings.database_url)
     try:
         with make_session_factory(engine)() as db:
-            user = create_user(db, username=username, display_name=display_name, password=password)
-        print(f"created user {user.username} ({user.id})")
+            user = create_user(
+                db,
+                username=flags["--username"],
+                display_name=flags["--display-name"],
+                password=flags["--password"],
+                role=role,
+            )
+        print(f"created {user.role} {user.username} ({user.id})")
+        return 0
+    finally:
+        engine.dispose()
+
+
+def _cmd_set_role(settings: Settings, args: Sequence[str]) -> int:
+    """Change the role of an existing account.
+
+    Args:
+        settings: Runtime settings.
+        args: CLI flags `--username` and `--role`.
+
+    Returns:
+        Zero on success.
+    """
+    flags = _parse_flags(args, {"--username": "", "--role": ""})
+    role = role_of(flags["--role"])
+    engine = create_db_engine(settings.database_url)
+    try:
+        with make_session_factory(engine)() as db:
+            user = set_user_role(db, username=flags["--username"], role=role)
+        print(f"{user.username} is now {user.role}")
         return 0
     finally:
         engine.dispose()
@@ -152,8 +187,9 @@ def _cmd_fetch_guardrails(settings: Settings, args: Sequence[str]) -> int:
         raise ValueError("fetch-guardrails requires exactly one <tag> argument")
     engine = create_db_engine(settings.database_url)
     try:
-        with make_session_factory(engine)() as db:
-            result = fetch_and_import_release(db, tag=args[0], settings=settings)
+        result = fetch_and_import_release(
+            make_session_factory(engine), tag=args[0], settings=settings
+        )
         print(
             f"fetched version={result.tag} created={result.created} "
             f"guardrails={result.guardrail_count} resolved={result.resolved_reports}"
@@ -206,8 +242,10 @@ def _dispatch(cmd: str, rest: Sequence[str], cfg: Settings) -> int:
     }
     if cmd in no_arg_handlers:
         return no_arg_handlers[cmd](cfg)
-    arg_handlers = {
-        "create-admin": _cmd_create_admin,
+    arg_handlers: dict[str, Callable[[Settings, Sequence[str]], int]] = {
+        "create-admin": partial(_cmd_create_user, role="admin"),
+        "create-user": partial(_cmd_create_user, role="viewer"),
+        "set-role": _cmd_set_role,
         "import-index": _cmd_import_index,
         "fetch-guardrails": _cmd_fetch_guardrails,
     }
@@ -229,7 +267,8 @@ def run_cli(argv: Sequence[str], settings: Settings | None = None) -> int:
     cfg = settings if settings is not None else Settings()
     if not argv:
         print(
-            "usage: forseti {serve|migrate|create-admin|import-index|fetch-guardrails|purge-jti}",
+            "usage: forseti {serve|migrate|create-admin|create-user|set-role|"
+            "import-index|fetch-guardrails|purge-jti}",
             file=sys.stderr,
         )
         return 2

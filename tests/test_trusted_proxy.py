@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
 from fastapi import Request
 
 from forseti.auth.client_address import client_ip
-from forseti.auth.startup import StartupRefusal, check_runtime
+from forseti.auth.startup import StartupRefusal, check_runtime, warn_removed_settings
 from forseti.settings import DEFAULT_OIDC_JWKS_URL, Settings
 from tests.conftest import build_test_settings
 
@@ -62,17 +63,33 @@ def test_untrusted_peer_cannot_set_cloudflare_header(tmp_path: Path) -> None:
     assert client_ip(tunnelled, settings) == "203.0.113.9"
 
 
-def test_legacy_flag_ignores_client_supplied_prefix(tmp_path: Path) -> None:
-    """The old boolean still works but reads the hop the proxy appended."""
-    settings = build_test_settings(tmp_path, trusted_proxy=True)
-    request = _request("10.0.0.2", x_forwarded_for="198.51.100.1, 203.0.113.9")
-    assert client_ip(request, settings) == "203.0.113.9"
+def test_forwarding_headers_need_a_configured_proxy(tmp_path: Path) -> None:
+    """Without a proxy list every peer speaks for itself."""
+    settings = build_test_settings(tmp_path)
+    request = _request("10.0.0.2", x_forwarded_for="203.0.113.9", cf_connecting_ip="203.0.113.9")
+    assert client_ip(request, settings) == "10.0.0.2"
+
+
+@pytest.mark.parametrize(("value", "warned"), [("true", True), ("1", True), ("false", False)])
+def test_removed_proxy_flag_is_reported(
+    monkeypatch: pytest.MonkeyPatch, value: str, warned: bool
+) -> None:
+    """A flag that no longer does anything is named in the log when it was on."""
+    events: list[str] = []
+
+    def _collect(_logger: logging.Logger, event: str, **_fields: object) -> None:
+        events.append(event)
+
+    monkeypatch.setattr("forseti.auth.startup.log_event", _collect)
+    warn_removed_settings({"FORSETI_TRUSTED_PROXY": value})
+    assert events == (["setting_removed"] if warned else [])
 
 
 @pytest.mark.parametrize(
     ("overrides", "reason"),
     [
         ({"trusted_proxies": "10.0.0.0/8,nonsense"}, "invalid_trusted_proxies"),
+        ({"guardrails_api_base": "http://api.github.com"}, "insecure_guardrails_api_base"),
         ({"session_secret": "replace-with-32-plus-byte-random-secret"}, "placeholder_secret"),
     ],
 )
