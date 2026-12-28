@@ -71,6 +71,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 
 ## Suggested next work
 
+- `FRS-DOCS-001`: small open task from the review of 2026-12-24.
 - Move the repository to its new owner. The pull request with the owner changes waits for the transfer.
 - Before `forseti-web` becomes private, create the secret `FORSETI_WEB_READ_TOKEN`. `container-publish.yml` accepts no build secret, so the release job also needs a change then. `container-compose-smoke.yml` and the DAST job accept none either.
 
