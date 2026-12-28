@@ -31,9 +31,9 @@ from forseti.oidc.verifier import (
     extract_bearer_token,
 )
 from forseti.reports.findings import serialize_threshold_value
+from forseti.reports.history import list_repo_reports
 from forseti.reports.queries import (
     get_report_detail,
-    list_repo_reports,
     list_repos,
 )
 from forseti.settings import normalize_path
@@ -59,13 +59,15 @@ def test_repo_queries_fetcher_errors_and_cli_commands(
             )
         )
         db.commit()
-        assert len(list_repos(db)) == 1
+        assert len(list_repos(db)[0]) == 1
 
         with pytest.raises(ImportErrorDetail):
-            fetch_and_import_release(db, tag="1.0.0", settings=settings)
+            fetch_and_import_release(factory, tag="1.0.0", settings=settings)
         with pytest.raises(ImportErrorDetail):
             fetch_and_import_release(
-                db, tag="bad tag!", settings=build_test_settings(tmp_path, guardrails_token="tok")
+                factory,
+                tag="bad tag!",
+                settings=build_test_settings(tmp_path, guardrails_token="tok"),
             )
 
     idx_path = tmp_path / "idx.json"

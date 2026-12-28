@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session, sessionmaker
 
-from forseti.auth.client_address import client_ip
+from forseti.auth.client_address import client_ip, client_network
 from forseti.auth.gate import authenticate_request
 from forseti.auth.service import utc_now
 from forseti.errors import coded, json_model, json_model_list
@@ -29,19 +29,23 @@ from forseti.oidc.verifier import (
     read_bounded_body,
     verify_oidc_token,
 )
-from forseti.reports.cursor import DeviationCursor, decode_deviation_cursor
+from forseti.reports.cursor import (
+    DeviationCursor,
+    decode_deviation_cursor,
+    decode_name_cursor,
+    decode_report_cursor,
+)
 from forseti.reports.diff import ReportDiffResponse
+from forseti.reports.history import ReportListItem, list_repo_reports
 from forseti.reports.ingest import IngestOutcome, ingest_report
 from forseti.reports.queries import (
     DeviationFilter,
     DeviationsPage,
     ReportDetail,
-    ReportListItem,
     RepoSummary,
     get_repo_by_name,
     get_report_detail,
     get_report_diff,
-    list_repo_reports,
     list_repos,
     query_current_deviations,
 )
@@ -58,6 +62,32 @@ class DeviationQueryParams(DeviationFilter):
     )
     cursor: str | None = None
     limit: int = Field(default=50, ge=1, le=200)
+
+
+class RepoPageParams(BaseModel):
+    """Query parameters for GET /api/v1/repos."""
+
+    cursor: str | None = None
+    limit: int = Field(default=500, ge=1, le=500)
+
+
+class ReportPageParams(BaseModel):
+    """Query parameters for GET /api/v1/repos/{owner}/{name}/reports."""
+
+    cursor: str | None = None
+    limit: int = Field(default=100, ge=1, le=200)
+
+
+_NEXT_CURSOR_RESPONSE: dict[int | str, dict[str, object]] = {
+    200: {
+        "headers": {
+            "X-Next-Cursor": {
+                "description": "Pass it as `cursor` to read the next page. Absent on the last one.",
+                "schema": {"type": "string"},
+            }
+        }
+    }
+}
 
 
 class IngestResponse(BaseModel):
@@ -154,7 +184,7 @@ class _ReportsController:
             OidcError: When the request is rejected at any step.
         """
         started = time.monotonic()
-        allowed, retry_after = self._ip_limiter.check(ip)
+        allowed, retry_after = self._ip_limiter.check(client_network(ip))
         if not allowed:
             raise OidcError("rate_limited", retry_after=retry_after)
         raw_body = await read_bounded_body(request)
@@ -211,11 +241,12 @@ class _ReportsController:
             headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
             return coded(exc.code, detail=exc.detail, headers=headers)
 
-    def get_repos(self, request: Request) -> Response:
-        """List all tracked repositories with latest tag and counts.
+    def get_repos(self, request: Request, params: Annotated[RepoPageParams, Query()]) -> Response:
+        """List tracked repositories with latest tag and counts.
 
         Args:
             request: Incoming authenticated session request.
+            params: Pagination parameters.
 
         Returns:
             JSON list of RepoSummary objects.
@@ -223,8 +254,12 @@ class _ReportsController:
         with self._sessions() as db:
             if authenticate_request(request, db, self._settings) is None:
                 return coded("unauthenticated")
-            items = list_repos(db)
-        return json_model_list(list(items), status_code=200)
+            try:
+                after_name = decode_name_cursor(params.cursor) if params.cursor else None
+            except ValueError:
+                return coded("invalid_cursor")
+            items, next_cursor = list_repos(db, after_name=after_name, limit=params.limit)
+        return json_model_list(list(items), next_cursor=next_cursor)
 
     def get_repo(self, owner: str, name: str, request: Request) -> Response:
         """Return summary metadata for a single repository.
@@ -245,13 +280,20 @@ class _ReportsController:
             return coded("not_found")
         return json_model(summary, status_code=200)
 
-    def get_repo_reports(self, owner: str, name: str, request: Request) -> Response:
+    def get_repo_reports(
+        self,
+        owner: str,
+        name: str,
+        request: Request,
+        params: Annotated[ReportPageParams, Query()],
+    ) -> Response:
         """Return tag report history for a repository newest first.
 
         Args:
             owner: GitHub owner or organization.
             name: Repository name.
             request: Incoming authenticated session request.
+            params: Pagination parameters.
 
         Returns:
             JSON list of ReportListItem or 404 problem.
@@ -259,10 +301,15 @@ class _ReportsController:
         with self._sessions() as db:
             if authenticate_request(request, db, self._settings) is None:
                 return coded("unauthenticated")
-            items = list_repo_reports(db, f"{owner}/{name}")
-        if items is None:
+            try:
+                cursor = decode_report_cursor(params.cursor) if params.cursor else None
+            except ValueError:
+                return coded("invalid_cursor")
+            page = list_repo_reports(db, f"{owner}/{name}", cursor=cursor, limit=params.limit)
+        if page is None:
             return coded("not_found")
-        return json_model_list(list(items), status_code=200)
+        items, next_cursor = page
+        return json_model_list(list(items), next_cursor=next_cursor)
 
     def get_report(self, report_id: int, request: Request) -> Response:
         """Return full detail for one report.
@@ -382,7 +429,11 @@ def build_reports_router(
         responses={200: {"model": IngestResponse}, 202: {"model": IngestResponse}},
     )
     router.add_api_route(
-        "/repos", ctrl.get_repos, methods=["GET"], response_model=list[RepoSummary]
+        "/repos",
+        ctrl.get_repos,
+        methods=["GET"],
+        response_model=list[RepoSummary],
+        responses=_NEXT_CURSOR_RESPONSE,
     )
     router.add_api_route(
         "/repos/{owner}/{name}", ctrl.get_repo, methods=["GET"], response_model=RepoSummary
@@ -392,6 +443,7 @@ def build_reports_router(
         ctrl.get_repo_reports,
         methods=["GET"],
         response_model=list[ReportListItem],
+        responses=_NEXT_CURSOR_RESPONSE,
     )
     router.add_api_route(
         "/reports/{report_id}", ctrl.get_report, methods=["GET"], response_model=ReportDetail

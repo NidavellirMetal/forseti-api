@@ -16,14 +16,14 @@ from tests.conftest import build_test_settings
 
 
 def test_client_ip_and_path_helpers(web_root: Path) -> None:
-    """Verify trusted_proxy IP extraction and normalize_path edge inputs."""
+    """Verify trusted proxy IP extraction and normalize_path edge inputs."""
     assert normalize_path("api/v1/healthz/") == "/api/v1/healthz"
     trusted = Settings(
         env="production",
         oidc_audience="https://ingest.example",
         oidc_jwks_url=DEFAULT_OIDC_JWKS_URL,
         session_secret="x" * 32,
-        trusted_proxy=True,
+        trusted_proxies="10.0.0.1",
         public_paths="POST:/api/v1/reports, ,GET:/api/v1/healthz",
     )
     assert len(trusted.public_route_set()) == 2
@@ -63,7 +63,7 @@ def test_non_http_asgi_scopes_and_limiter_window(web_root: Path) -> None:
 
     cfg = build_test_settings(web_root)
     asyncio.run(TunnelScopeGate(_inner, cfg)({"type": "lifespan"}, _recv, _send))
-    asyncio.run(SecurityHeadersMiddleware(_inner)({"type": "lifespan"}, _recv, _send))
+    asyncio.run(SecurityHeadersMiddleware(_inner, hsts=False)({"type": "lifespan"}, _recv, _send))
     assert called == ["lifespan", "lifespan"]
 
     clock = [100.0]

@@ -12,7 +12,6 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
-from sqlalchemy.exc import IntegrityError
 from starlette.requests import Request
 
 from forseti.auth.client_address import client_ip
@@ -69,8 +68,8 @@ def _fake_request(
 
 
 def test_client_ip_proxy_headers(tmp_path: Path) -> None:
-    """Cover trusted_proxy header branches in client_ip."""
-    trusted = build_test_settings(tmp_path, trusted_proxy=True)
+    """Cover trusted proxy header branches in client_ip."""
+    trusted = build_test_settings(tmp_path, trusted_proxies="10.0.0.1")
     assert (
         client_ip(_fake_request([(b"cf-connecting-ip", b"198.51.100.2")]), trusted)
         == "198.51.100.2"
@@ -91,8 +90,8 @@ def test_auth_throttle_lock_and_ip_limit() -> None:
     assert throttle.ip_blocked("198.51.100.10") is True
 
     for _ in range(5):
-        throttle.record_failure("alice")
-    assert throttle.locked_until("alice") is not None
+        throttle.record_failure("alice", "198.51.100.10")
+    assert throttle.locked_until("alice", "198.51.100.10") is not None
 
 
 def test_auth_service_validation_and_lockout(clean_db: Engine, tmp_path: Path) -> None:
@@ -104,7 +103,7 @@ def test_auth_service_validation_and_lockout(clean_db: Engine, tmp_path: Path) -
         with pytest.raises(ValueError, match="password"):
             create_user(db, username="bob", display_name="Bob", password="short")
         create_user(db, username="bob", display_name="Bob", password="valid-password-123")
-        with pytest.raises(IntegrityError):
+        with pytest.raises(ValueError, match="taken"):
             create_user(db, username="bob", display_name="Bob", password="valid-password-123")
         db.rollback()
         assert (
@@ -154,11 +153,14 @@ def test_importer_fetcher_schemas_and_cursors(
     with factory() as db:
         with pytest.raises(ImportErrorDetail, match="Unexpected"):
             fetch_and_import_release(
-                db, tag="1.0.0", settings=settings, transport=httpx2.MockTransport(bad_shape)
+                factory, tag="1.0.0", settings=settings, transport=httpx2.MockTransport(bad_shape)
             )
         with pytest.raises(ImportErrorDetail):
             fetch_and_import_release(
-                db, tag="1.0.0", settings=settings, transport=httpx2.MockTransport(missing_asset)
+                factory,
+                tag="1.0.0",
+                settings=settings,
+                transport=httpx2.MockTransport(missing_asset),
             )
         with pytest.raises(ImportErrorDetail):
             import_index_bytes(db, b"{not-json")

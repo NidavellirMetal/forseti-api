@@ -332,7 +332,6 @@ def build_test_settings(spa_root: Path, **overrides: object) -> Settings:
         "guardrails_api_base": "https://api.github.test.invalid",
         "session_secret": TEST_SECRET,
         "cookie_secure": False,
-        "trusted_proxy": False,
         "web_root": str(spa_root),
         "ip_rate_limit_per_min": overrides.pop("ip_rate_limit", 60),
         "repo_rate_limit_per_min": overrides.pop("repo_rate_limit", 30),
@@ -365,7 +364,13 @@ def seed_admin_and_login(
     factory = make_session_factory(engine)
     db: Session
     with factory() as db:
-        create_user(db, username=username, display_name="Admin User", password=password)
+        create_user(
+            db,
+            username=username,
+            display_name="Admin User",
+            password=password,
+            role="admin",
+        )
     resp = client.post("/api/v1/auth/login", json={"username": username, "password": password})
     assert resp.status_code == 200
     csrf = resp.cookies.get("forseti_csrf") or resp.cookies.get("__Host-forseti_csrf")

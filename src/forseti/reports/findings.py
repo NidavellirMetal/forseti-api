@@ -128,7 +128,8 @@ def _catalog_findings(entry: DeviationInput, catalog: CatalogLookup) -> list[str
     found: list[str] = []
     if rule.deprecated:
         found.append("deprecated_id")
-    if entry.key is not None and entry.org_default is not None:
+    if entry.key is not None:
+        # A missing org_default hides that the repository deviates from a number.
         expected = catalog.expected_default(rule, entry.key)
         if expected is not None and expected != entry.org_default:
             found.append("threshold_mismatch")

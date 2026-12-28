@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import base64
 import json
-import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from math import isfinite
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Float, Numeric, case, cast, func, literal, or_, select
+from sqlalchemy import ColumnElement, Float, Numeric, Text, case, cast, func, literal, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from forseti.guardrails.source_links import source_url
 from forseti.jsonutil import decode_cursor_object
 from forseti.models import (
     Category,
@@ -23,6 +25,7 @@ from forseti.models import (
     Threshold,
 )
 from forseti.reports.diff import DeviationCore, deviation_core_from_row
+from forseti.semver import semver_sort_key
 
 
 class GuardrailVersionItem(BaseModel):
@@ -79,6 +82,7 @@ class GuardrailListItem(BaseModel):
     deprecated: bool
     source_path: str
     source_line: int
+    source_url: str | None = None
     rank: float
 
 
@@ -119,6 +123,7 @@ class GuardrailHistoryEntry(BaseModel):
     deprecated: bool
     source_path: str
     source_line: int
+    source_url: str | None = None
 
 
 class GuardrailDeviationRef(DeviationCore):
@@ -150,38 +155,47 @@ class SearchFilters(BaseModel):
     deprecated: bool | None = None
 
 
-def encode_search_cursor(rank: float, gid: str) -> str:
-    """Encode `(rank, gid)` into an opaque base64 cursor.
+@dataclass(frozen=True)
+class SearchCursor:
+    """Position of the last served row, valid for one catalog version."""
+
+    rank: float
+    gid: str
+    version_id: int
+
+
+def encode_search_cursor(cursor: SearchCursor) -> str:
+    """Encode a page position into an opaque base64 cursor.
 
     Args:
-        rank: Search relevance score of the last item.
-        gid: Guardrail ID of the last item.
+        cursor: Position of the last returned row.
 
     Returns:
         URL-safe base64 cursor string.
     """
-    payload = json.dumps({"r": round(rank, 8), "g": gid}).encode("utf-8")
-    return base64.urlsafe_b64encode(payload).decode("ascii")
+    body = {"r": round(float(cursor.rank), 8), "g": cursor.gid, "v": cursor.version_id}
+    return base64.urlsafe_b64encode(json.dumps(body).encode("utf-8")).decode("ascii")
 
 
-def decode_search_cursor(cursor: str) -> tuple[float, str]:
-    """Decode an opaque search cursor into `(rank, gid)`.
+def decode_search_cursor(raw: str) -> SearchCursor:
+    """Decode an opaque search cursor.
 
     Args:
-        cursor: URL-safe base64 cursor string.
+        raw: URL-safe base64 cursor string.
 
     Returns:
-        Tuple `(rank, gid)`.
+        Decoded page position.
 
     Raises:
         ValueError: When cursor is malformed.
     """
-    parsed = decode_cursor_object(cursor)
-    r_val = parsed.get("r")
-    g_val = parsed.get("g")
-    if not isinstance(r_val, (int, float)) or not isinstance(g_val, str) or not isfinite(r_val):
+    parsed = decode_cursor_object(raw)
+    rank, gid, version_id = parsed.get("r"), parsed.get("g"), parsed.get("v")
+    if not isinstance(rank, float) or not isfinite(rank):
         raise ValueError("invalid_cursor")
-    return float(r_val), g_val
+    if not isinstance(gid, str) or type(version_id) is not int:
+        raise ValueError("invalid_cursor")
+    return SearchCursor(rank=rank, gid=gid, version_id=version_id)
 
 
 def resolve_version(db: Session, version_tag: str | None) -> GuardrailVersion | None:
@@ -197,26 +211,6 @@ def resolve_version(db: Session, version_tag: str | None) -> GuardrailVersion | 
     if version_tag:
         return db.scalar(select(GuardrailVersion).where(GuardrailVersion.tag == version_tag))
     return db.scalar(select(GuardrailVersion).where(GuardrailVersion.is_latest.is_(True)))
-
-
-_SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.]+))?$")
-
-
-def _semver_sort_key(tag: str) -> tuple[int, int, int, int, int, str]:
-    """Return a descending-friendly sort key for semver tags (stable > pre-release).
-
-    Args:
-        tag: Version tag string.
-
-    Returns:
-        Tuple suitable for `sort(..., reverse=True)`.
-    """
-    match = _SEMVER_RE.match(tag.strip())
-    if not match:
-        return (0, 0, 0, 0, 0, tag)
-    major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
-    is_stable = 1 if match.group(4) is None else 0
-    return (1, major, minor, patch, is_stable, tag)
 
 
 def _escape_ilike(value: str) -> str:
@@ -289,13 +283,16 @@ def _search_predicates(
     return preds
 
 
-def _to_guardrail_item(row: Guardrail, version_tag: str, rank: float) -> GuardrailListItem:
+def _to_guardrail_item(
+    row: Guardrail, version: GuardrailVersion, rank: float, source_repo: str
+) -> GuardrailListItem:
     """Convert a Guardrail ORM row and rank into a GuardrailListItem DTO.
 
     Args:
         row: Persisted Guardrail row.
-        version_tag: Tag string of the row's version.
+        version: Version the row belongs to.
         rank: Computed relevance score.
+        source_repo: Repository for source links, empty for none.
 
     Returns:
         Populated GuardrailListItem DTO.
@@ -303,7 +300,7 @@ def _to_guardrail_item(row: Guardrail, version_tag: str, rank: float) -> Guardra
     return GuardrailListItem(
         id=row.id,
         gid=row.gid,
-        version_tag=version_tag,
+        version_tag=version.tag,
         pack_dir=row.pack_dir,
         kind=row.kind,
         prefix=row.prefix,
@@ -315,29 +312,68 @@ def _to_guardrail_item(row: Guardrail, version_tag: str, rank: float) -> Guardra
         deprecated=row.deprecated,
         source_path=row.source_path,
         source_line=row.source_line,
+        source_url=source_url(source_repo, version.commit_sha, row.source_path, row.source_line),
         rank=rank,
     )
+
+
+def _version_of_page(
+    db: Session, version_tag: str | None, cursor: SearchCursor | None
+) -> GuardrailVersion | None:
+    """Resolve the version of a page and check that the cursor belongs to it.
+
+    Args:
+        db: Active database session.
+        version_tag: Optional requested version tag.
+        cursor: Optional continuation cursor.
+
+    Returns:
+        Matching version, or None when the catalog is empty or the tag is missing.
+
+    Raises:
+        ValueError: When the cursor was issued for another catalog version.
+    """
+    version = resolve_version(db, version_tag)
+    if cursor is not None and (version is None or cursor.version_id != version.id):
+        raise ValueError("invalid_cursor")
+    return version
+
+
+def _after_cursor(rank: ColumnElement[Decimal], cursor: SearchCursor) -> ColumnElement[bool]:
+    """Select the rows that follow a cursor in rank and ID order.
+
+    Args:
+        rank: Rounded relevance expression of the query.
+        cursor: Position of the last served row.
+
+    Returns:
+        SQL predicate.
+    """
+    last_rank = func.round(cast(literal(cursor.rank), Numeric), 8)
+    return or_(rank < last_rank, (rank == last_rank) & (Guardrail.gid > cursor.gid))
 
 
 def search_guardrails(
     db: Session,
     filters: SearchFilters,
     *,
-    cursor: tuple[float, str] | None = None,
+    cursor: SearchCursor | None = None,
     limit: int = 50,
+    source_repo: str = "",
 ) -> GuardrailSearchPage:
     """Search guardrails with full-text ranking, filters, and cursor pagination.
 
     Args:
         db: Active database session.
         filters: Query and facet filters.
-        cursor: Optional `(rank, gid)` continuation cursor.
+        cursor: Optional position of the last row already served.
         limit: Page size limit (1..200).
+        source_repo: Repository for source links, empty for none.
 
     Returns:
         GuardrailSearchPage with matching items and optional next_cursor.
     """
-    version = resolve_version(db, filters.version)
+    version = _version_of_page(db, filters.version, cursor)
     if version is None:
         return GuardrailSearchPage(version_tag=None, total=0, items=[], next_cursor=None)
 
@@ -346,19 +382,17 @@ def search_guardrails(
     total = int(db.scalar(select(func.count(Guardrail.id)).where(*preds)) or 0)
     stmt = select(Guardrail, rounded_rank.label("rank")).where(*preds)
     if cursor is not None:
-        cursor_rank = func.round(cast(literal(cursor[0]), Numeric), 8)
-        stmt = stmt.where(
-            or_(
-                rounded_rank < cursor_rank,
-                (rounded_rank == cursor_rank) & (Guardrail.gid > cursor[1]),
-            )
-        )
+        stmt = stmt.where(_after_cursor(rounded_rank, cursor))
     rows = db.execute(
         stmt.order_by(rounded_rank.desc(), Guardrail.gid.asc()).limit(limit + 1)
     ).all()
-    items = [_to_guardrail_item(row[0], version.tag, float(row[1])) for row in rows[:limit]]
+    items = [
+        _to_guardrail_item(row[0], version, float(row[1]), source_repo) for row in rows[:limit]
+    ]
     next_cursor = (
-        encode_search_cursor(items[-1].rank, items[-1].gid) if len(rows) > limit and items else None
+        encode_search_cursor(SearchCursor(items[-1].rank, items[-1].gid, version.id))
+        if len(rows) > limit and items
+        else None
     )
     return GuardrailSearchPage(
         version_tag=version.tag,
@@ -399,6 +433,23 @@ def _facet_counts(
     return [FacetBucket(value=str(val), count=int(cnt)) for val, cnt in rows]
 
 
+def _language_counts(db: Session, version_id: int, filters: SearchFilters) -> list[FacetBucket]:
+    """Count guardrails per language.
+
+    Args:
+        db: Active database session.
+        version_id: Target version ID.
+        filters: Active search query filters. The language filter itself is ignored.
+
+    Returns:
+        Sorted list of FacetBucket items.
+    """
+    preds = _search_predicates(version_id, filters.model_copy(update={"language": None}))
+    language = func.unnest(Guardrail.languages, type_=Text).label("language")
+    counted = select(language, func.count()).where(*preds).group_by(language).order_by(language)
+    return [FacetBucket(value=name, count=count) for name, count in db.execute(counted)]
+
+
 def compute_facets(
     db: Session,
     *,
@@ -422,18 +473,11 @@ def compute_facets(
     if version is None:
         return FacetsResponse(version_tag=None, packs=[], kinds=[], languages=[], categories=[])
     scoped = active.model_copy(update={"version": version.tag})
-    preds = _search_predicates(version.id, scoped.model_copy(update={"language": None}))
-    lang_lists = db.scalars(select(Guardrail.languages).where(*preds)).all()
-    lang_counts: dict[str, int] = {}
-    for langs in lang_lists:
-        for lang in langs:
-            lang_counts[lang] = lang_counts.get(lang, 0) + 1
-    languages = [FacetBucket(value=k, count=v) for k, v in sorted(lang_counts.items())]
     return FacetsResponse(
         version_tag=version.tag,
         packs=_facet_counts(db, version.id, scoped, "pack"),
         kinds=_facet_counts(db, version.id, scoped, "kind"),
-        languages=languages,
+        languages=_language_counts(db, version.id, scoped),
         categories=_facet_counts(db, version.id, scoped, "category"),
     )
 
@@ -470,6 +514,7 @@ def get_guardrail_detail(
     *,
     gid: str,
     version_tag: str | None = None,
+    source_repo: str = "",
 ) -> GuardrailDetailResponse | None:
     """Fetch full guardrail detail, thresholds, current deviations, and version history.
 
@@ -477,6 +522,7 @@ def get_guardrail_detail(
         db: Active database session.
         gid: Guardrail ID (e.g. `PY-TEST-002`).
         version_tag: Optional version tag (defaults to latest).
+        source_repo: Repository for source links, empty for none.
 
     Returns:
         GuardrailDetailResponse or None when guardrail does not exist in target version.
@@ -490,7 +536,7 @@ def get_guardrail_detail(
     if row is None:
         return None
 
-    item = _to_guardrail_item(row, version.tag, 1.0)
+    item = _to_guardrail_item(row, version, 1.0, source_repo)
     thresh_rows = db.scalars(
         select(Threshold)
         .where(Threshold.version_id == version.id, Threshold.gid == gid)
@@ -505,7 +551,7 @@ def get_guardrail_detail(
         .join(Guardrail, Guardrail.version_id == GuardrailVersion.id)
         .where(Guardrail.gid == gid)
     ).all()
-    hist_sorted = sorted(hist_rows, key=lambda pair: _semver_sort_key(pair[0].tag), reverse=True)
+    hist_sorted = sorted(hist_rows, key=lambda pair: semver_sort_key(pair[0].tag), reverse=True)
     history = [
         GuardrailHistoryEntry(
             version_tag=ver.tag,
@@ -516,6 +562,7 @@ def get_guardrail_detail(
             deprecated=gr.deprecated,
             source_path=gr.source_path,
             source_line=gr.source_line,
+            source_url=source_url(source_repo, ver.commit_sha, gr.source_path, gr.source_line),
         )
         for ver, gr in hist_sorted
     ]
@@ -539,7 +586,7 @@ def list_versions(db: Session) -> list[GuardrailVersionItem]:
     rows = db.scalars(select(GuardrailVersion)).all()
     rows_sorted = sorted(
         rows,
-        key=lambda r: (1 if r.is_latest else 0, _semver_sort_key(r.tag)),
+        key=lambda r: (1 if r.is_latest else 0, semver_sort_key(r.tag)),
         reverse=True,
     )
     return [

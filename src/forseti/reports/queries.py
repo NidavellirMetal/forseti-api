@@ -10,12 +10,20 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, func, literal, select
 from sqlalchemy.orm import Session
 
-from forseti.models import CurrentDeviationView, Deviation, GuardrailVersion, Repo, Report
+from forseti.models import (
+    CurrentDeviationView,
+    CurrentRepoView,
+    Deviation,
+    GuardrailVersion,
+    Repo,
+    Report,
+)
 from forseti.reports.cursor import (
     DeviationCursor,
     DeviationSort,
     after_cursor,
     encode_deviation_cursor,
+    encode_name_cursor,
     order_columns,
 )
 from forseti.reports.diff import (
@@ -44,8 +52,8 @@ class RepoSummary(BaseModel):
     findings_count: int
 
 
-class ReportListItem(BaseModel):
-    """Summary of one tag report in repository history."""
+class ReportFields(BaseModel):
+    """Metadata shared by the report list and the report detail."""
 
     id: int
     repo_full_name: str
@@ -59,25 +67,11 @@ class ReportListItem(BaseModel):
     guardrails_version_tag: str | None = None
     status: str
     received_at: str
-    deviation_count: int
-    findings_count: int
 
 
-class ReportDetail(BaseModel):
+class ReportDetail(ReportFields):
     """Full tag report metadata with all deviations and findings."""
 
-    id: int
-    repo_full_name: str
-    tag: str
-    sha: str
-    ref: str
-    workflow_ref: str
-    run_id: str
-    run_attempt: str
-    guardrails_commit: str | None
-    guardrails_version_tag: str | None = None
-    status: str
-    received_at: str
     deviations: list[DeviationSummary]
 
 
@@ -141,31 +135,38 @@ def _build_repo_summary(
     )
 
 
-def list_repos(db: Session) -> list[RepoSummary]:
-    """List all tracked repositories ordered alphabetically by full_name.
+def list_repos(
+    db: Session, *, after_name: str | None = None, limit: int = 500
+) -> tuple[list[RepoSummary], str | None]:
+    """List tracked repositories ordered by full_name, one row per name.
 
     Args:
         db: Active database session.
+        after_name: Name of the last repository already served.
+        limit: Largest number of repositories to return.
 
     Returns:
-        List of RepoSummary items.
+        Repository summaries and the next cursor.
     """
-    repos = db.scalars(select(Repo).order_by(Repo.full_name.asc())).all()
-    if not repos:
-        return []
+    names = select(CurrentRepoView.id)
+    if after_name is not None:
+        names = names.where(CurrentRepoView.full_name > after_name)
+    names = names.order_by(CurrentRepoView.full_name.asc()).limit(limit + 1)
+    rows = db.scalars(select(Repo).where(Repo.id.in_(names)).order_by(Repo.full_name.asc())).all()
+    repos = rows[:limit]
     latest_rows = db.scalars(
         select(Report)
         .prefix_with("DISTINCT ON (reports.repo_id)")
+        .where(Report.repo_id.in_([repo.id for repo in repos]))
         .order_by(Report.repo_id.asc(), Report.received_at.desc(), Report.id.desc())
     ).all()
     latest_by_repo = {r.repo_id: r for r in latest_rows}
-    report_ids = [r.id for r in latest_rows]
     devs_by_report: dict[int, list[Deviation]] = defaultdict(list)
-    if report_ids:
-        for dev in db.scalars(select(Deviation).where(Deviation.report_id.in_(report_ids))).all():
-            devs_by_report[dev.report_id].append(dev)
+    report_ids = [r.id for r in latest_rows]
+    for dev in db.scalars(select(Deviation).where(Deviation.report_id.in_(report_ids))):
+        devs_by_report[dev.report_id].append(dev)
     today = _utc_today()
-    return [
+    items = [
         _build_repo_summary(
             repo,
             latest_by_repo.get(repo.id),
@@ -174,9 +175,11 @@ def list_repos(db: Session) -> list[RepoSummary]:
         )
         for repo in repos
     ]
+    has_more = len(rows) > limit
+    return items, encode_name_cursor(repos[-1].full_name) if has_more else None
 
 
-def _find_repo(db: Session, full_name: str) -> Repo | None:
+def find_repo(db: Session, full_name: str) -> Repo | None:
     """Resolve a repository name, preferring the one that reported last.
 
     A name can belong to several rows after a rename or delete, because rows are
@@ -207,7 +210,7 @@ def get_repo_by_name(db: Session, full_name: str) -> RepoSummary | None:
     Returns:
         RepoSummary when found, otherwise None.
     """
-    repo = _find_repo(db, full_name)
+    repo = find_repo(db, full_name)
     if repo is None:
         return None
     latest = db.scalar(
@@ -222,99 +225,6 @@ def get_repo_by_name(db: Session, full_name: str) -> RepoSummary | None:
         else []
     )
     return _build_repo_summary(repo, latest, devs, _utc_today())
-
-
-def _load_version_tags(db: Session, reports: Sequence[Report]) -> dict[int, str]:
-    """Batch-load GuardrailVersion tags referenced by a list of reports.
-
-    Args:
-        db: Active database session.
-        reports: Report ORM rows.
-
-    Returns:
-        Mapping from version_id to tag string.
-    """
-    version_ids = {r.guardrails_version_id for r in reports if r.guardrails_version_id is not None}
-    if not version_ids:
-        return {}
-    rows = db.scalars(select(GuardrailVersion).where(GuardrailVersion.id.in_(version_ids))).all()
-    return {ver.id: ver.tag for ver in rows}
-
-
-def _to_report_list_item(
-    repo_full_name: str,
-    report: Report,
-    devs: Sequence[Deviation],
-    version_tags: dict[int, str],
-    today: date,
-) -> ReportListItem:
-    """Build a ReportListItem DTO from a report and its preloaded deviations.
-
-    Args:
-        repo_full_name: Repository full name.
-        report: Report ORM row.
-        devs: Deviations belonging to the report.
-        version_tags: Preloaded GuardrailVersion id-to-tag map.
-        today: Current UTC date.
-
-    Returns:
-        Populated ReportListItem DTO.
-    """
-    ver_id = report.guardrails_version_id
-    return ReportListItem(
-        id=report.id,
-        repo_full_name=repo_full_name,
-        tag=report.tag,
-        sha=report.sha,
-        ref=report.ref,
-        workflow_ref=report.workflow_ref,
-        run_id=report.run_id,
-        run_attempt=report.run_attempt,
-        guardrails_commit=report.guardrails_commit,
-        guardrails_version_tag=version_tags.get(ver_id) if ver_id is not None else None,
-        status=report.status,
-        received_at=report.received_at.isoformat(),
-        deviation_count=len(devs),
-        findings_count=sum(len(effective_findings(d.findings, d.review, today)) for d in devs),
-    )
-
-
-def list_repo_reports(db: Session, full_name: str) -> list[ReportListItem] | None:
-    """List tag reports for a repository newest first.
-
-    Args:
-        db: Active database session.
-        full_name: Repository full name (`owner/name`).
-
-    Returns:
-        List of ReportListItem, or None when repository does not exist.
-    """
-    repo = _find_repo(db, full_name)
-    if repo is None:
-        return None
-    reports = db.scalars(
-        select(Report)
-        .where(Report.repo_id == repo.id)
-        .order_by(Report.received_at.desc(), Report.id.desc())
-    ).all()
-    if not reports:
-        return []
-    report_ids = [r.id for r in reports]
-    version_tags = _load_version_tags(db, reports)
-    devs_by_report: dict[int, list[Deviation]] = defaultdict(list)
-    for dev in db.scalars(select(Deviation).where(Deviation.report_id.in_(report_ids))).all():
-        devs_by_report[dev.report_id].append(dev)
-    today = _utc_today()
-    return [
-        _to_report_list_item(
-            repo.full_name,
-            report,
-            devs_by_report.get(report.id, []),
-            version_tags,
-            today,
-        )
-        for report in reports
-    ]
 
 
 def get_report_detail(db: Session, report_id: int) -> ReportDetail | None:

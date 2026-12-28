@@ -11,8 +11,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from forseti.auth.service import UserView, resolve_user, utc_now
 from forseti.auth.tokens import tokens_match
-from forseti.errors import SECURITY_HEADERS, coded
-from forseti.settings import Settings
+from forseti.errors import HSTS_VALUE, SECURITY_HEADERS, coded
+from forseti.settings import Settings, normalize_host
 
 _TUNNEL_HEADERS: tuple[str, ...] = ("cf-connecting-ip", "cf-ray", "cdn-loop")
 
@@ -22,10 +22,26 @@ class TunnelScopeGate:
 
     def __init__(self, app: ASGIApp, settings: Settings) -> None:
         self._app = app
-        self._allowed = settings.public_route_set()
+        allowed = settings.public_route_set()
+        # A HEAD request returns nothing that the GET of the same route would not.
+        self._allowed = allowed | {("HEAD", path) for method, path in allowed if method == "GET"}
+        self._public_hosts = settings.public_host_set()
+
+    def _is_public(self, headers: Headers) -> bool:
+        """Report whether a request came through a public entry point.
+
+        Args:
+            headers: Request headers.
+
+        Returns:
+            True for Cloudflare Tunnel requests and for a configured public host name.
+        """
+        if any(name in headers for name in _TUNNEL_HEADERS):
+            return True
+        return normalize_host(headers.get("host", "")) in self._public_hosts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Reject non-allowlisted requests arriving with Cloudflare Tunnel headers.
+        """Reject requests from a public entry point to a path that is not allowlisted.
 
         Args:
             scope: ASGI connection scope.
@@ -35,8 +51,7 @@ class TunnelScopeGate:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        headers = Headers(scope=scope)
-        if any(name in headers for name in _TUNNEL_HEADERS):
+        if self._is_public(Headers(scope=scope)):
             method = str(scope.get("method", "")).upper()
             path = str(scope.get("path", "/"))  # exactly what the router matches
             if (method, path) not in self._allowed:
@@ -49,8 +64,11 @@ class TunnelScopeGate:
 class SecurityHeadersMiddleware:
     """ASGI middleware ensuring every HTTP response carries baseline security headers."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, hsts: bool) -> None:
         self._app = app
+        self._headers = dict(SECURITY_HEADERS)
+        if hsts:
+            self._headers["strict-transport-security"] = HSTS_VALUE
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Stamp baseline security headers onto every HTTP response start message.
@@ -69,7 +87,7 @@ class SecurityHeadersMiddleware:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                for key, value in SECURITY_HEADERS.items():
+                for key, value in self._headers.items():
                     if key not in headers:
                         headers[key] = value
                 if is_api and "cache-control" not in headers:
@@ -149,3 +167,24 @@ def require_auth_and_csrf(
     if not csrf_valid(request, auth, settings):
         return None, coded("csrf_invalid")
     return auth, None
+
+
+def require_admin_and_csrf(
+    request: Request,
+    db: Session,
+    settings: Settings,
+) -> tuple[AuthContext | None, Response | None]:
+    """Authenticate a write that only an admin may make, and verify its CSRF token.
+
+    Args:
+        request: Incoming mutating HTTP request.
+        db: Active database session.
+        settings: Runtime settings.
+
+    Returns:
+        `(auth, None)` on success, or `(None, error_response)` on failure.
+    """
+    auth, err = require_auth_and_csrf(request, db, settings)
+    if auth is not None and auth.user.role != "admin":
+        return None, coded("forbidden")
+    return auth, err

@@ -26,8 +26,8 @@ def test_known_and_unknown_users_lock_identically(clean_db: Engine, tmp_path: Pa
         create_user(db, username="alice", display_name="A", password="alice-password-123")
         answers = {
             name: [
-                attempt_login(db, deps, username=name, password="bad", ip=f"{name}-{n}")
-                for n in range(7)
+                attempt_login(db, deps, username=name, password="bad", ip=f"client-of-{name}")
+                for _ in range(7)
             ]
             for name in ("alice", "ghost")
         }
@@ -40,12 +40,12 @@ def test_forgotten_usernames_are_evicted() -> None:
     clock = [datetime(2026, 12, 20, tzinfo=UTC)]
     throttle = LoginThrottle(lambda: clock[0])
     for idx in range(1500):
-        throttle.record_failure(f"old-{idx}")
+        throttle.record_failure(f"old-{idx}", "10.0.0.1")
     clock[0] += timedelta(days=2)
-    throttle.record_failure("fresh")
+    throttle.record_failure("fresh", "10.0.0.1")
     assert throttle.tracked_accounts() == 1
     for idx in range(12_000):
-        throttle.record_failure(f"flood-{idx}")
+        throttle.record_failure(f"flood-{idx}", "10.0.0.1")
     assert throttle.tracked_accounts() <= 10_000
 
 

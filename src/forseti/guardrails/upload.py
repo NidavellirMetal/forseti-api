@@ -73,8 +73,11 @@ async def read_index_upload(request: Request) -> bytes:
         ImportErrorDetail: When the body is too large, malformed, or has no file.
     """
     max_bytes = MAX_INDEX_UPLOAD_BYTES + _FORM_OVERHEAD_BYTES
-    declared = request.headers.get("content-length", "0")
-    if not declared.isdecimal() or int(declared) > max_bytes:
+    declared = request.headers.get("content-length", "0").strip()
+    if not (declared.isascii() and declared.isdecimal()):
+        raise ImportErrorDetail("bad_request", "Content-Length is not a number.")
+    # Compare the length first: int() refuses very long numbers.
+    if len(declared) > 18 or int(declared) > max_bytes:
         raise ImportErrorDetail(*_TOO_LARGE)
     limited = Request(request.scope, _limited(request.receive, max_bytes))
     try:

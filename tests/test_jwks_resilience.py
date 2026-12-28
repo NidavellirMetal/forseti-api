@@ -101,3 +101,47 @@ def test_key_outage_is_retryable_for_clients(
     client = make_client(clean_db, web_root)
     resp = post_report(client, primary_keypair, make_payload([]))
     assert resp.status_code == 503 and "jwks_unavailable" in resp.text
+
+
+def test_expired_key_serves_while_another_thread_refreshes(primary_keypair: OidcKeyPair) -> None:
+    """A slow key endpoint delays one caller, not every caller with a known key."""
+    release = threading.Event()
+    downloading = threading.Event()
+    slow = [False]
+
+    def _handle(_request: httpx2.Request) -> httpx2.Response:
+        if slow[0]:
+            downloading.set()
+            release.wait(timeout=10)
+        return httpx2.Response(200, json={"keys": [primary_keypair.jwk]})
+
+    clock = [0.0]
+    cache = JwksCache(
+        "https://jwks.invalid",
+        monotonic=lambda: clock[0],
+        transport=httpx2.MockTransport(_handle),
+    )
+    cache.get_signing_key("key-1")
+    slow[0] = True
+    clock[0] = 4000.0
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        refreshing = pool.submit(cache.get_signing_key, "key-1")
+        assert downloading.wait(timeout=5)
+        served = pool.submit(cache.get_signing_key, "key-1").result(timeout=5)
+        assert not refreshing.done()
+        release.set()
+    assert served.key_id == refreshing.result().key_id == "key-1"
+
+
+def test_withdrawn_key_is_refused_after_a_refresh(
+    primary_keypair: OidcKeyPair,
+) -> None:
+    """A key that left the published set does not live on as a stale one."""
+    handler = MutableJwksHandler([primary_keypair.jwk])
+    clock = [0.0]
+    cache = _cache(handler, clock)
+    cache.get_signing_key("key-1")
+    handler.keys = [{**primary_keypair.jwk, "kid": "key-2"}]
+    clock[0] = 4000.0
+    with pytest.raises(JwksError, match="unknown_kid"):
+        cache.get_signing_key("key-1")

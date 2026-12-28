@@ -14,10 +14,11 @@ from forseti.app import create_app
 from forseti.auth.service import create_user, find_user, open_session, resolve_user
 from forseti.db import make_session_factory
 from forseti.guardrails.fetcher import fetch_and_import_release
-from forseti.guardrails.importer import ImportErrorDetail, import_index_bytes, semver_sort_key
+from forseti.guardrails.importer import ImportErrorDetail, import_index_bytes
 from forseti.oidc.jwks import JwksCache, JwksError
 from forseti.oidc.verifier import OidcError, extract_bearer_token
 from forseti.reports.findings import serialize_threshold_value
+from forseti.semver import semver_sort_key
 from forseti.settings import Settings
 from tests.conftest import MutableJwksHandler, OidcKeyPair, build_test_settings, mint_jwt
 
@@ -51,7 +52,7 @@ def test_misc_helpers_sessions_and_missing_web_root(
     with pytest.raises(OidcError):
         extract_bearer_token("Basic abc")
     assert serialize_threshold_value(True) == "true" and serialize_threshold_value(3.5) == "3.5"
-    assert serialize_threshold_value(["a", "b"]) == '["a","b"]' and semver_sort_key("bad")[0] == -1
+    assert serialize_threshold_value(["a", "b"]) == '["a","b"]' and semver_sort_key("bad")[0] == 0
 
     with make_session_factory(clean_db)() as db:
         with pytest.raises(ImportErrorDetail):
@@ -65,7 +66,7 @@ def test_misc_helpers_sessions_and_missing_web_root(
             guardrails_repo="not valid",
         )
         with pytest.raises(ImportErrorDetail):
-            fetch_and_import_release(db, tag="1.0.0", settings=bad_cfg)
+            fetch_and_import_release(make_session_factory(clean_db), tag="1.0.0", settings=bad_cfg)
         create_user(db, username="expuser", display_name="Exp", password="long-password-123")
         user = find_user(db, "expuser")
         assert user is not None

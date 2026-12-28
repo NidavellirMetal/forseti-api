@@ -13,13 +13,19 @@ from forseti.errors import coded, stamp_security_headers
 def _collect_assets(root_dir: Path) -> dict[str, Path]:
     """Index all regular files under root_dir by POSIX relative path.
 
+    Symbolic links are left out, because they can point outside the directory.
+
     Args:
         root_dir: Resolved SPA root directory.
 
     Returns:
         Mapping from relative POSIX path to resolved file Path.
     """
-    return {p.relative_to(root_dir).as_posix(): p for p in root_dir.rglob("*") if p.is_file()}
+    return {
+        p.relative_to(root_dir).as_posix(): p
+        for p in root_dir.rglob("*")
+        if p.is_file() and not p.is_symlink()
+    }
 
 
 def _serve_asset(assets: dict[str, Path], full_path: str) -> Response | None:

@@ -97,9 +97,9 @@ def test_fetched_index_must_match_requested_tag(
 ) -> None:
     """A release that ships another version's index is refused."""
     settings = build_test_settings(tmp_path, guardrails_token="tok")
-    with make_session_factory(clean_db)() as db, pytest.raises(ImportErrorDetail) as caught:
+    with pytest.raises(ImportErrorDetail) as caught:
         fetch_and_import_release(
-            db,
+            make_session_factory(clean_db),
             tag="2.0.0",
             settings=settings,
             transport=_release_transport(synthetic_index_bytes),
@@ -119,8 +119,10 @@ def test_fetch_holds_no_connection_during_download(
         return inner.handle_request(request)
 
     settings = build_test_settings(tmp_path, guardrails_token="tok")
-    with make_session_factory(clean_db)() as db:
-        fetch_and_import_release(
-            db, tag="0.0.0-synthetic", settings=settings, transport=httpx2.MockTransport(_spy)
-        )
+    fetch_and_import_release(
+        make_session_factory(clean_db),
+        tag="0.0.0-synthetic",
+        settings=settings,
+        transport=httpx2.MockTransport(_spy),
+    )
     assert in_use and all("Current Checked out connections: 0" in line for line in in_use)

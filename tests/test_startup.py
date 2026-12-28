@@ -49,7 +49,7 @@ def test_startup_refuses_invalid_configs() -> None:
             oidc_audience="https://a",
             oidc_jwks_url="http://127.0.0.1:8081/.well-known/jwks",
             session_secret="x" * 32,
-            trusted_proxy=True,
+            trusted_proxies="10.0.0.2",
         ),
         "test_env_with_trusted_proxy",
     )
@@ -73,7 +73,7 @@ def test_startup_accepts_hardened_production_settings() -> None:
         oidc_jwks_url=DEFAULT_OIDC_JWKS_URL,
         session_secret="x" * 32,
         cookie_secure=True,
-        trusted_proxy=True,
+        trusted_proxies="10.0.0.2",
         public_paths="/api/v1/reports,/api/v1/healthz",
     )
     check_runtime(cfg)

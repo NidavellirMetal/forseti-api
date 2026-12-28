@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
 
 from fastapi import Request
 
@@ -10,6 +10,8 @@ from forseti.settings import Settings
 
 type _Address = IPv4Address | IPv6Address
 type _Networks = tuple[IPv4Network | IPv6Network, ...]
+
+_IPV6_CLIENT_PREFIX = 64
 
 
 def _parse(raw: str) -> _Address | None:
@@ -75,23 +77,6 @@ def _split_hops(request: Request) -> list[str]:
     return [hop.strip() for hop in joined.split(",") if hop.strip()]
 
 
-def _may_forward(peer: str, settings: Settings, networks: _Networks) -> bool:
-    """Report whether forwarding headers from a peer count.
-
-    Args:
-        peer: TCP peer address text.
-        settings: Runtime settings.
-        networks: Trusted proxy networks.
-
-    Returns:
-        True when the peer is a configured proxy, or the legacy flag accepts any peer.
-    """
-    if not networks:
-        return settings.trusted_proxy
-    address = _parse(peer)
-    return address is not None and _is_trusted(address, networks)
-
-
 def _cloudflare_client(request: Request) -> str | None:
     """Read the address Cloudflare reports when no hop list was forwarded.
 
@@ -105,12 +90,32 @@ def _cloudflare_client(request: Request) -> str | None:
     return str(address) if address is not None else None
 
 
+def client_network(ip: str) -> str:
+    """Return the part of an address that one client cannot change.
+
+    An IPv6 client usually owns a whole /64 network, so its addresses count as one.
+
+    Args:
+        ip: Client address text.
+
+    Returns:
+        The /64 network of an IPv6 address, otherwise the text itself.
+    """
+    try:
+        address = ip_address(ip)
+    except ValueError:
+        return ip
+    if isinstance(address, IPv6Address):
+        return str(ip_network((address, _IPV6_CLIENT_PREFIX), strict=False))
+    return ip
+
+
 def client_ip(request: Request, settings: Settings) -> str:
     """Resolve the client address without believing values a client can set.
 
-    `trusted_proxies` limits forwarding headers to known peers. The older
-    `trusted_proxy` flag accepts any peer, so it reads only the last hop, which
-    the nearest proxy appended.
+    Forwarding headers count only when the TCP peer is in `trusted_proxies`.
+    `X-Forwarded-For` comes before `CF-Connecting-IP`: a proxy that does not know
+    the Cloudflare header passes it on unchanged, so a client could set it.
 
     Args:
         request: Incoming request.
@@ -121,8 +126,9 @@ def client_ip(request: Request, settings: Settings) -> str:
     """
     peer = request.client.host if request.client is not None else ""
     networks = settings.trusted_proxy_networks()
+    address = _parse(peer)
     forwarded: str | None = None
-    if _may_forward(peer, settings, networks):
+    if address is not None and _is_trusted(address, networks):
         forwarded = _forwarded_client(_split_hops(request), networks)
         forwarded = forwarded or _cloudflare_client(request)
     return forwarded or peer or "unknown"

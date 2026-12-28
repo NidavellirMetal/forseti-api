@@ -12,6 +12,7 @@ from forseti.settings import Settings
 
 _PUBLIC_PATHS = frozenset({"/api/v1/auth/login", "/api/v1/healthz", "/api/v1/readyz"})
 _INGEST_PATH = "/api/v1/reports"
+_LOGOUT_PATH = "/api/v1/auth/logout"
 # These routes always required credentials, but the document did not say so. Adding the
 # standard `security` field now counts as a breaking change in the APP-HTTP-004 gate, so
 # the requirement is stated in an extension until a release may carry that change.
@@ -115,7 +116,11 @@ def _declare_security(doc: dict[str, object]) -> None:
             responses["403"] = _problem_response("Repository or ref is not permitted.")
         elif method == "post":
             operation[REQUIRED_SCHEMES] = ["sessionCookie", "csrfHeader"]
-            responses["403"] = _problem_response("Invalid CSRF token.")
+            responses["403"] = _problem_response(
+                "Invalid CSRF token."
+                if path == _LOGOUT_PATH
+                else "Invalid CSRF token, or the account is not an admin."
+            )
         else:
             operation[REQUIRED_SCHEMES] = ["sessionCookie"]
 
@@ -134,7 +139,6 @@ def build_document() -> dict[str, object]:
         oidc_audience="https://forseti.example.invalid",
         session_secret="0" * 32,
         cookie_secure=False,
-        trusted_proxy=False,
     )
     dummy_engine = create_engine(dummy_settings.database_url, future=True)
     try:
