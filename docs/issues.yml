@@ -532,6 +532,7 @@ milestones:
           - SC-SIGN-001
         tasks:
           - id: FRS-MOVE-001-T1
+            status: done
             title: Change the owner, the image name, and the conditions of the workflows
             instructions:
               files:
@@ -547,6 +548,7 @@ milestones:
             guardrail_refs:
               - CI-053
           - id: FRS-MOVE-001-T2
+            status: done
             title: Run the ZAP scan without the private web app
             instructions:
               files:

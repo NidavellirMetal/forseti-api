@@ -37,7 +37,7 @@ Python 3.13 / FastAPI / PostgreSQL 18 service (`NidavellirMetal/forseti-api`) an
 | `FRS-OPS-001` Migration round trip and pinned OpenAPI diff | done |
 | `FRS-API-004` Roles, bounded downloads, login limits, correct reports | done (`v0.4.0`) |
 | `web.lock` -> `forseti-web` `v0.4.0` | done (`v0.4.1`), signed release |
-| `FRS-MOVE-001` New owner, new image name, private workflows | needs the transfer (`v0.4.2`) |
+| `FRS-MOVE-001` New owner, new image name, private workflows | moved (`v0.4.2`). `T3` and `T4` are open until the repositories are private |
 
 ## Verification
 
@@ -69,6 +69,7 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 - The ZAP scan builds with `tests/fixtures/web-assets` in place of the web app (`additional_contexts`). `container-build`, `compose-smoke`, and the release download the real one.
 - `compose.smoke.yaml` has no `build` and no `image`. With one of them, KICS reads it as a complete stack and reports each setting that `compose.yaml` already has.
 - CodeQL, dependency review, SARIF uploads, attestations, and the image signature follow `github.event.repository.private`. Semgrep, Trivy, gitleaks, and the license gate always run.
+- `secrets-sast` and `supply-chain` run in private images under `ghcr.io/pirlruc`. They need the secret `GHCR_READ_TOKEN` and `container_username: pirlruc`, because the token of a repository in another account cannot read those packages.
 - Image references need a lowercase owner. `release.yml` passes `github_owner: nidavellirmetal`, because the shared workflow does not convert the name (pirlruc/containerdevops#406).
 - Pass `--build` to every local `docker compose up`. Without it, Compose reuses an old image and the smoke test checks the wrong version.
 - `verify-multiarch.sh` passes `--platform` to `container-structure-test`, so `release.yml` runs full multi-arch CST.
