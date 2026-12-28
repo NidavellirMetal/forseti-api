@@ -2,17 +2,17 @@
 
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](issues.yml). Do not copy it here.
 
-*Last updated: 2026-12-28 — `forseti-web` `v0.4.0` in the image.*
+*Last updated: 2026-12-28 — owner references and workflows for the private repository.*
 
-**Last agent focus:** `web.lock` -> `forseti-web` `v0.4.0` (`v0.4.1`).
+**Last agent focus:** `FRS-MOVE-001`: move to `NidavellirMetal` (`v0.4.2`).
 
 ---
 
 ## What this repo is
 
-Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and container image (`ghcr.io/pirlruc/forseti`). The license is proprietary since `v0.4.0`. The repository is still public and is prepared to become private.
+Python 3.13 / FastAPI / PostgreSQL 18 service (`NidavellirMetal/forseti-api`) and container image (`ghcr.io/nidavellirmetal/forseti-api`, up to `v0.4.1` `ghcr.io/pirlruc/forseti`). The license is proprietary since `v0.4.0`.
 
-**Visibility rule (A1):** This repository is **public**. NEVER commit exported guardrails catalog files, guardrail text, or rationale here. All committed fixtures must be synthetic (`"guardrails_version": "0.0.0-synthetic"`).
+**Visibility rule (A1):** This repository was public, and its history can be in copies. NEVER commit exported guardrails catalog files, guardrail text, or rationale here. All committed fixtures must be synthetic (`"guardrails_version": "0.0.0-synthetic"`).
 
 ## Pins
 
@@ -36,7 +36,8 @@ Python 3.13 / FastAPI / PostgreSQL 18 service (`pirlruc/forseti-api`) and contai
 | `web.lock` -> `forseti-web` `v0.3.0` | done (`v0.3.1`), deployed to the homelab LAN |
 | `FRS-OPS-001` Migration round trip and pinned OpenAPI diff | done |
 | `FRS-API-004` Roles, bounded downloads, login limits, correct reports | done (`v0.4.0`) |
-| `web.lock` -> `forseti-web` `v0.4.0` | done (`v0.4.1`) |
+| `web.lock` -> `forseti-web` `v0.4.0` | done (`v0.4.1`), signed release |
+| `FRS-MOVE-001` New owner, new image name, private workflows | needs the transfer (`v0.4.2`) |
 
 ## Verification
 
@@ -65,13 +66,16 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 - `pydevops` runs `mypy . --strict --any-exprs-report` (`< 1.0 Any / 1K SLOC`), `radon` (`CC <= 8`, `MI >= 40`), and `interrogate` (`>= 95%`) across both `src/` and `tests/`. Keep test modules modular and use `forseti.jsonutil.loads_object` instead of `json.loads`.
 - `.syft.yaml` excludes `.devops` and `.venv` so `syft`/`pip-audit` evaluate only the application dependency lock.
 - To test an unreleased SPA, inject its build via `docker build --build-context web-assets=../forseti-web/dist .`.
+- The smoke test and the ZAP scan build with `tests/fixtures/web-assets` in place of the web app (`additional_contexts`). Only `container-build` and the release download the real one.
+- CodeQL, dependency review, SARIF uploads, attestations, and the image signature follow `github.event.repository.private`. Semgrep, Trivy, gitleaks, and the license gate always run.
+- Image references need a lowercase owner. `release.yml` passes `github_owner: nidavellirmetal`, because the shared workflow does not convert the name (pirlruc/containerdevops#406).
 - Pass `--build` to every local `docker compose up`. Without it, Compose reuses an old image and the smoke test checks the wrong version.
 - `verify-multiarch.sh` passes `--platform` to `container-structure-test`, so `release.yml` runs full multi-arch CST.
 - Production `compose.yaml` requires `POSTGRES_PASSWORD` and `FORSETI_SESSION_SECRET` in `.env`; CI and local smoke tests overlay `compose.smoke.yaml`.
 
 ## Suggested next work
 
-- Move the repository to its new owner. The pull request with the owner changes waits for the transfer.
-- Before `forseti-web` becomes private, create the secret `FORSETI_WEB_READ_TOKEN`. `container-publish.yml` accepts no build secret, so the release job also needs a change then. `container-compose-smoke.yml` and the DAST job accept none either.
+- Keep `forseti-web` public until `container-publish.yml` accepts a build secret (pirlruc/containerdevops#400). Before that, a release of this repository cannot download a private web app. CI can, with the secret `FORSETI_WEB_READ_TOKEN`.
+- After pirlruc/containerdevops#400 ships: pass `build_secrets` in `release.yml`, as `ci.yml` does. After pirlruc/containerdevops#404 ships: set `sign: true` again and let only `attest` follow the visibility.
 
-*Last updated: 2026-12-28 — `forseti-web` `v0.4.0` in the image.*
+*Last updated: 2026-12-28 — owner references and workflows for the private repository.*

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - UNRELEASED
+
+### Upgrade notes
+
+- The image has a new name: `ghcr.io/nidavellirmetal/forseti-api`. Versions up to 0.4.1 stay at `ghcr.io/pirlruc/forseti`. The content of the image does not change.
+
+### Changed
+
+- The repository moves to `NidavellirMetal/forseti-api`, and `web.lock` names `NidavellirMetal/forseti-web`.
+- CodeQL, dependency review, SARIF uploads, attestations, and the image signature follow the visibility of the repository. GitHub does not offer them for a private repository on this plan. The Scorecard workflow is removed, because it needs a public repository.
+- The smoke test and the ZAP scan use a test page in place of the web app, so they need no token. The image build still uses the real web app.
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed
