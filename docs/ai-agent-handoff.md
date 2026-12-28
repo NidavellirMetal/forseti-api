@@ -70,6 +70,8 @@ Release by pushing an annotated tag only. `common-release-sign.yml` creates the 
 - `compose.smoke.yaml` has no `build` and no `image`. With one of them, KICS reads it as a complete stack and reports each setting that `compose.yaml` already has.
 - CodeQL, dependency review, SARIF uploads, attestations, and the image signature follow `github.event.repository.private`. Semgrep, Trivy, gitleaks, and the license gate always run.
 - `python-quality`, `secrets-sast`, and `supply-chain` run in private images under `ghcr.io/pirlruc`. They need the secret `GHCR_READ_TOKEN` (a second copy is for Dependabot) and `container_username: pirlruc`, because the token of a repository in another account cannot read those packages.
+- Write package names in `pyproject.toml` in lowercase. The Dependabot update failed on `PyJWT` and `types-PyYAML` ("Content did not change"), the only two names with capital letters.
+- The release files are signed by `pirlruc/commondevops` and the image by `pirlruc/containerdevops`. Since the move, `gh attestation verify` needs `--signer-repo` with that repository.
 - Image references need a lowercase owner. `release.yml` passes `github_owner: nidavellirmetal`, because the shared workflow does not convert the name (pirlruc/containerdevops#406).
 - Pass `--build` to every local `docker compose up`. Without it, Compose reuses an old image and the smoke test checks the wrong version.
 - `verify-multiarch.sh` passes `--platform` to `container-structure-test`, so `release.yml` runs full multi-arch CST.
