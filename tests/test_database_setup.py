@@ -26,6 +26,7 @@ def test_percent_encoded_password_is_accepted() -> None:
     assert expected_head_revision(url)
 
 
+@pytest.mark.database
 def test_driver_errors_hide_parameters() -> None:
     """Exception text never repeats bound values."""
     engine = create_db_engine(TEST_DB_URL)

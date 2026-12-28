@@ -318,6 +318,7 @@ milestones:
               - CI-034
 
       - id: PYDEVOPS-001
+        status: done
         title: Pin pydevops 4.1.0 and use its new gates
         decision: >-
           In the context of the CI and release workflows, facing pins on older
@@ -373,6 +374,7 @@ milestones:
               - PY-TEST-005
 
       - id: FRS-API-004
+        status: done
         title: Roles, bounded downloads, LAN-safe login, and correct reports (v0.4.0)
         decision: >-
           In the context of a tracker that will accept reports from the
@@ -469,3 +471,16 @@ milestones:
             guardrail_refs:
               - DOCKER-BUILD-005
               - SC-LIC-001
+          - id: FRS-API-004-T5
+            status: done
+            title: Bundle forseti-web v0.4.0 and mark the last database test (v0.4.1)
+            instructions:
+              files:
+                - web.lock
+                - tests/test_database_setup.py
+            verification:
+              - bash scripts/check-ci-local.sh
+              - The Mutation workflow passes on the default branch
+            guardrail_refs:
+              - PY-TEST-005
+              - SC-DEP-009
