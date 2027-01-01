@@ -1,7 +1,7 @@
 # Multi-stage shell-less runtime image for Forseti (API + bundled forseti-web SPA).
 # Base digests refreshed 2026-12-08 (DOCKER-BUILD-001/002/003/006/010).
 
-FROM python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5 AS builder
+FROM python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.12.0@sha256:606e70c71c852d03f611b1e56a195d08648507018a7057fab82c4974c4eae105 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
@@ -48,7 +48,7 @@ RUN mkdir -p /rootfs/etc/apk /rootfs/tmp /rootfs/app \
 # Fetch and SHA-256-verify the pinned forseti-web SPA tarball from web.lock.
 # A private forseti-web needs `--secret id=gh_token,env=FORSETI_WEB_READ_TOKEN`.
 # Override locally via `--build-context web-assets=../forseti-web/dist`.
-FROM python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5 AS web-assets-fetch
+FROM python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS web-assets-fetch
 WORKDIR /fetch
 COPY web.lock scripts/fetch_web_assets.py ./
 # The secret is a mount of this step only. It is in no layer and not in the history.
